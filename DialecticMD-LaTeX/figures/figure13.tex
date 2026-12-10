@@ -1,0 +1,8 @@
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=0.45cm, every node/.style={draw,rounded corners,align=center,font=\small,minimum height=0.65cm}, >=Latex]
+\node (admit){Doctor records admission decision}; \node[below=of admit](task){Create ward handoff + admission task}; \node[diamond,aspect=2,below=of task](bed){Suitable bed free?}; \node[below left=0.55cm and 0.8cm of bed](wait){Keep awaiting bed\\show responsible queue}; \node[below right=0.55cm and 0.8cm of bed](reserve){Reserve atomically\\prevent double booking}; \node[below=1.15cm of bed](move){Ward confirms placement\\record transfer};
+\draw[->](admit)--(task); \draw[->](task)--(bed); \draw[->](bed.west)-|node[pos=.25,above,draw=none]{no}(wait.north); \draw[->](bed.east)-|node[pos=.25,above,draw=none]{yes}(reserve.north); \draw[->](reserve)--(move);
+\end{tikzpicture}
+\caption{Admission and bed reservation decision flow.}
+\end{figure}

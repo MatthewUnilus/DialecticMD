@@ -1,0 +1,72 @@
+{
+  "databaseId": "dialecticmd",
+  "provisioningStatus": "local_manifest_only",
+  "function": {
+    "id": "dialecticmd-operations",
+    "runtime": "node-22",
+    "entrypoint": "src/main.js",
+    "execute": ["users"],
+    "scopes": ["tables.read", "rows.read", "rows.write", "teams.read"],
+    "schedule": "0 * * * *",
+    "timeoutSeconds": 120,
+    "logging": false,
+    "variables": { "DIALECTICMD_DATABASE_ID": "dialecticmd", "DIALECTICMD_OPERATIONS_FACILITY_ID": "dev-facility" }
+  },
+  "tables": [
+    {
+      "id": "alert_rules", "rowSecurity": true, "permissions": [],
+      "columns": [
+        {"key":"facility_id","type":"string","size":36,"required":true},
+        {"key":"department_id","type":"string","size":36,"required":false},
+        {"key":"scope_key","type":"string","size":36,"required":true},
+        {"key":"kind","type":"string","size":32,"required":true},
+        {"key":"threshold_minutes","type":"integer","min":1,"max":10080,"required":true},
+        {"key":"enabled","type":"boolean","required":true},
+        {"key":"version","type":"integer","min":1,"required":true},
+        {"key":"validation_status","type":"string","size":32,"required":true},
+        {"key":"updated_by","type":"string","size":36,"required":true},
+        {"key":"updated_at","type":"datetime","required":true}
+      ],
+      "indexes": [
+        {"key":"scope_version_unique","type":"unique","columns":["scope_key","version"]},
+        {"key":"facility_rules","type":"key","columns":["facility_id","department_id","kind"]}
+      ]
+    },
+    {
+      "id":"alerts","rowSecurity":true,"permissions":[],
+      "columns": [
+        {"key":"facility_id","type":"string","size":36,"required":true},
+        {"key":"rule_id","type":"string","size":36,"required":true},
+        {"key":"kind","type":"string","size":32,"required":true},
+        {"key":"encounter_id","type":"string","size":36,"required":true},
+        {"key":"task_id","type":"string","size":36,"required":false},
+        {"key":"result_version_id","type":"string","size":36,"required":false},
+        {"key":"department_id","type":"string","size":36,"required":true},
+        {"key":"recipient_role","type":"string","size":32,"required":true},
+        {"key":"recipient_user_id","type":"string","size":36,"required":false},
+        {"key":"recipient_scope","type":"string","size":32,"required":true},
+        {"key":"source_id","type":"string","size":36,"required":true},
+        {"key":"condition_since","type":"datetime","required":true},
+        {"key":"dedupe_key","type":"string","size":36,"required":true},
+        {"key":"active_dedupe_key","type":"string","size":36,"required":false},
+        {"key":"generation","type":"integer","min":1,"required":true},
+        {"key":"status","type":"string","size":16,"required":true},
+        {"key":"opened_at","type":"datetime","required":true},
+        {"key":"resolved_at","type":"datetime","required":false}
+      ],
+      "indexes":[
+        {"key":"active_dedupe_unique","type":"unique","columns":["active_dedupe_key"]},
+        {"key":"generation_unique","type":"unique","columns":["dedupe_key","generation"]},
+        {"key":"facility_alert_status","type":"key","columns":["facility_id","status"]},
+        {"key":"facility_department_status","type":"key","columns":["facility_id","department_id","status"]}
+      ]
+    }
+  ],
+  "existingDependencies": ["facilities","departments","staff_profiles","encounters","tasks","care_assignments","orders","lab_results","result_acknowledgements","followups","audit_events","command_receipts","outbox_jobs"],
+  "notes": [
+    "No threshold is seeded or inferred. The admin explicitly creates disabled or enabled synthetic_unvalidated rules. Never use for real clinical decisions.",
+    "Validate facility-prefix indexes and select/cursor queries on all existing dependencies in hosted development before activation.",
+    "Each new alert generation atomically commits its private inbox row, audit and one completed operational_alert_in_app outbox marker. Completed means available through the authorized in-app read, not viewed or externally delivered. No pending cross-worker job, provider, recipient identifier or clinical text in the marker. Focus/manual refresh only; no push or user-signal delivery.",
+    "Verify schedule trigger authenticity and no-JWT scheduled execution in the deployed runtime before activation."
+  ]
+}

@@ -1,0 +1,10 @@
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=0.42cm and 0.6cm, every node/.style={draw,rounded corners,align=center,font=\small,minimum height=0.75cm}, >=Latex]
+\node (browser) {Browser\\public IDs only}; \node[right=of browser] (identity) {Identity + current role}; \node[right=of identity] (gate) {Server Function\\authorization gate};
+\node[below=of gate] (clinical) {Private clinical tables}; \node[left=of clinical] (audit) {Audit events}; \node[left=of audit] (signal) {Per-user refresh signal};
+\draw[->] (browser)--(identity); \draw[->] (identity)--(gate); \draw[->] (gate)--(clinical); \draw[->] (gate)--(audit); \draw[->] (gate)--(signal);
+\node[draw=none,below=0.35cm of clinical,font=\scriptsize] {No secret key in browser; realtime signal contains no clinical record content.};
+\end{tikzpicture}
+\caption{Protected data flow from the browser through server-side authorization.}
+\end{figure}

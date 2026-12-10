@@ -1,0 +1,8 @@
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\small, every node/.style={draw,rounded corners,align=center,text width=3.6cm,minimum height=0.8cm}, >=Latex]
+\node (nurse) at (0,1.2) {Nurse\\prepare discharge + reconcile tasks}; \node (doctor) at (4.8,1.2) {Doctor\\review, resolve or assign pending work}; \node (patient) at (2.4,-0.3) {Patient view\\approved content only};
+\draw[->](nurse)--node[draw=none,above]{handoff}(doctor); \draw[->](doctor)--node[draw=none,right]{sign / approve}(patient); \draw[->,dashed](nurse.south)--node[draw=none,left]{pending items stay visible}(patient.north);
+\end{tikzpicture}
+\caption{Nurse and doctor discharge responsibilities and patient publication boundary.}
+\end{figure}

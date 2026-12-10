@@ -1,0 +1,10 @@
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=0.7cm and 0.48cm, every node/.style={draw,rounded corners,align=center,font=\small,text width=2.25cm,minimum height=0.8cm}, >=Latex]
+\node (intake) {Reception\\identity + encounter}; \node[right=of intake] (triage) {Nurse\\confirmed urgency}; \node[right=of triage] (doctor) {Doctor\\assessment + plan};
+\node[below left=0.85cm and 0.2cm of doctor] (lab) {Laboratory\\claim, result, verify}; \node[below=0.85cm of doctor] (pharm) {Pharmacy\\dispense task}; \node[below right=0.85cm and 0.2cm of doctor] (ward) {Ward\\admission + observations};
+\draw[->] (intake)--(triage); \draw[->] (triage)--(doctor); \draw[->] (doctor)--node[draw=none,above,sloped]{order + handoff}(lab); \draw[->] (doctor)--(pharm); \draw[->] (doctor)--node[draw=none,above,sloped]{admission}(ward);
+\node[draw=none,below=0.65cm of pharm,text width=8cm,font=\scriptsize] (note) {Each department claims its task; the receiving team owns the next action. Signed history is preserved; discharge requires nurse and doctor responsibilities.};
+\end{tikzpicture}
+\caption{Patient journey and department handoffs in the V1 workflow.}
+\end{figure}

@@ -1,0 +1,23 @@
+[
+ {
+  "date": "2026-12-05",
+  "mode": "redesign",
+  "depth": "full",
+  "scope": "app",
+  "shape": "app screen",
+  "screen": "staff workspace: reception, access requests, triage placeholder",
+  "theme": "Astryx Neutral (project system)",
+  "nav": "top bar with segmented workspace switcher",
+  "footer": "none",
+  "imagery": "none",
+  "photos": [],
+  "sections": [
+   "Reception workbench",
+   "Access review",
+   "Triage placeholder"
+  ],
+  "signature": "reception candidate roster beside registration",
+  "waived": [],
+  "prompt": "redesign the dev nurse dashboard"
+ }
+]

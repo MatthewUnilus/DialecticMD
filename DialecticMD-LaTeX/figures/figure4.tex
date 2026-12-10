@@ -1,0 +1,13 @@
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=0.45cm and 0.55cm, every node/.style={draw,rounded corners,align=center,font=\small,minimum height=0.8cm}, >=Latex]
+\node (ui) {React + Astryx UI\\Browser};
+\node[right=of ui] (auth) {Appwrite Auth\\Account + Teams};
+\node[right=of auth] (fn) {Appwrite Functions\\role + relationship checks};
+\node[below=of fn] (db) {Private TablesDB\\clinical records};
+\node[left=of db] (audit) {Audit + command receipt};
+\node[left=of audit] (rt) {Realtime\\refresh signal only};
+\draw[->] (ui)--(auth); \draw[->] (auth)--(fn); \draw[->] (fn)--(db); \draw[->] (fn)--(audit); \draw[->] (fn)--(rt); \draw[->,bend left=20] (rt) to node[draw=none,above,font=\scriptsize]{authorized refetch} (ui);
+\end{tikzpicture}
+\caption{DialecticMD application architecture and protected data boundary.}
+\end{figure}

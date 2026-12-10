@@ -1,0 +1,128 @@
+<!-- TriageAssist V1: hospital workflow and data handoffs. Reflects Q1 encounter per visit/admission; Q2 responsibility on order; Q3 role and care access; Q4 urgency-ranked queue; Q5 verified lab result; Q6 nurse checklist and doctor sign-off; Q7 name/phone patient search; Q8 nurse-confirmed AI urgency; Q9 free-text orders; Q10 open-result acknowledgement; Q11 pharmacy dispensing states; Q12 doctor-ordered observations; Q13 structured observations; Q14 general health information; Q15 patient stage and wait range; Q16 no destination recommendations; Q17 shared department queue and task claim; Q18 structured consultation note; Q19 auto-assigned bed with override; Q20 linked admission encounter and immediate ward task; Q21 patient portal visibility; Q22 unified appointment/walk-in intake; Q23 reception-booked follow-up; Q24 English only; Q25 no voice input; Q26 AI summary saved; Q27 wait and overdue-task alerts; Q28 voice removed from V1; Q29 care-team-visible AI draft hidden from patients until signed; Q30 access tied to task assignment; Q31 limited admin access; Q32 central account administration; Q33 detailed audit log. Assumed regions: none; all questions are settled. Redraw v2 updates the previously open intake, work queue, consultation, access, and admission choices. -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TriageAssist V1 · Patient journey and handoffs</title>
+<style>
+  :root{color-scheme:light;--ink:#17343a;--muted:#5b7175;--line:#d3e0dd;--paper:#f4f8f6;--card:#fff;--teal:#176c68;--teal-soft:#e6f3f0;--blue:#335f79;--blue-soft:#eaf1f5;--amber:#b36e20;--amber-soft:#fff5e6;--coral:#a4493e;--coral-soft:#fbefed}
+  *{box-sizing:border-box}body{margin:0;background:var(--paper);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink)}
+  header{padding:28px clamp(18px,4vw,58px) 20px;background:#fff;border-bottom:1px solid var(--line)}
+  .eyebrow{font-size:11px;font-weight:750;letter-spacing:.14em;text-transform:uppercase;color:var(--teal)}h1{font-size:clamp(24px,3vw,36px);line-height:1.1;margin:8px 0 10px;letter-spacing:-.025em}header p{margin:0;color:var(--muted);max-width:900px;font-size:14px;line-height:1.55}
+  main{padding:24px clamp(10px,2.3vw,32px) 36px}.legend{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;margin:0 auto 16px;max-width:1500px;color:var(--muted);font-size:12px}.key{display:inline-flex;align-items:center;gap:8px}.sample{width:28px;height:14px;border:2px solid var(--teal);border-radius:4px;background:#fff}.sample.flow{height:0;border:0;border-top:2px solid var(--blue);border-radius:0;position:relative}.sample.flow:after{content:"";position:absolute;right:-1px;top:-5px;border:4px solid transparent;border-left-color:var(--blue)}
+  .canvas{max-width:1500px;margin:auto;background:#fff;border:1px solid var(--line);border-radius:16px;overflow:auto;box-shadow:0 12px 34px rgba(20,58,60,.06)}svg{display:block;width:100%;min-width:1000px;height:auto}.node{fill:var(--card);stroke:var(--teal);stroke-width:2}.node-soft{fill:var(--teal-soft);stroke:var(--teal);stroke-width:2}.node-blue{fill:var(--blue-soft);stroke:var(--blue);stroke-width:2}.node-coral{fill:var(--coral-soft);stroke:var(--coral);stroke-width:2}.record{fill:#eef5f2;stroke:#9abcb4;stroke-width:1.4}.kicker{font-size:11px;font-weight:800;letter-spacing:.11em;fill:var(--teal)}.title{font-size:17px;font-weight:750;fill:var(--ink)}.body{font-size:12px;fill:#355259}.small{font-size:11px;fill:var(--muted)}.flow{fill:none;stroke:var(--blue);stroke-width:2.2;marker-end:url(#arrow)}.return{fill:none;stroke:var(--teal);stroke-width:2.2;marker-end:url(#arrow-teal)}.handoff{fill:none;stroke:var(--amber);stroke-width:2.2;stroke-dasharray:7 5;marker-end:url(#arrow-amber)}.edge-label{font-size:10.5px;font-weight:650;fill:var(--muted)}.section{font-size:12px;font-weight:800;letter-spacing:.13em;fill:#496368}.badge{fill:#d6ebe6}.badgeText{font-size:10px;font-weight:800;fill:#176c68}
+  footer{max-width:1500px;margin:14px auto 0;color:var(--muted);font-size:11px;line-height:1.5}
+</style>
+</head>
+<body>
+<header>
+  <div class="eyebrow">TriageAssist V1 · Design map</div>
+  <h1>Patient journey and department handoffs</h1>
+  <p>Every visit or admission has a linked encounter. Department tasks, results, and follow-up are recorded against it. All regions show settled choices; the arrows show where patient and work responsibility move.</p>
+</header>
+<main>
+  <div class="legend" aria-label="Diagram legend">
+    <span class="key"><i class="sample"></i> Settled workflow</span>
+    <span class="key"><i class="sample flow"></i> Patient or work handoff</span>
+    <span class="key">Teal return arrows show results and status written back to the encounter.</span>
+  </div>
+  <div class="canvas">
+  <svg viewBox="0 0 1460 1490" role="img" aria-labelledby="svgtitle svgdesc">
+    <title id="svgtitle">TriageAssist V1 end-to-end hospital workflow</title>
+    <desc id="svgdesc">Reception combines appointments and walk-ins, a nurse confirms AI triage urgency, and a single queue orders care by urgency. Doctors create consultation records and orders. Lab, pharmacy, ward, and discharge work return to linked encounters. Access is tied to staff role and assigned tasks.</desc>
+    <defs>
+      <marker id="arrow" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0L9 4.5L0 9Z" fill="#335f79"/></marker>
+      <marker id="arrow-teal" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0L9 4.5L0 9Z" fill="#176c68"/></marker>
+      <marker id="arrow-amber" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0L9 4.5L0 9Z" fill="#b36e20"/></marker>
+    </defs>
+
+    <rect class="record" x="40" y="28" width="1380" height="78" rx="14"/>
+    <rect class="badge" x="58" y="47" width="126" height="22" rx="11"/><text class="badgeText" x="72" y="62">SHARED RECORD</text>
+    <text class="body" x="205" y="58" font-weight="750">Patient chart</text><text class="small" x="205" y="82">Longitudinal history · staff access by role + active care relationship · detailed access audit</text>
+    <path d="M710 48v38" stroke="#b7ccc6"/>
+    <text class="body" x="738" y="58" font-weight="750">Encounter</text><text class="small" x="738" y="82">One per visit/admission · notes, orders, results, and discharge are linked</text>
+    <path d="M1186 48v38" stroke="#b7ccc6"/>
+    <text class="body" x="1210" y="58" font-weight="750">Handoff</text><text class="small" x="1210" y="82">Responsibility moves when an order is placed</text>
+
+    <text class="section" x="42" y="145">1 · INTAKE AND CLINICAL PRIORITY</text>
+    <rect class="node-blue" x="40" y="170" width="250" height="192" rx="14"/>
+    <text class="kicker" x="60" y="196">PATIENT PORTAL</text><text class="title" x="60" y="222">Before and after visit</text>
+    <text class="body" x="60" y="249"><tspan x="60">Appointments + notifications</tspan><tspan x="60" dy="19">English text entry; no voice</tspan><tspan x="60" dy="19">General health information</tspan><tspan x="60" dy="19">Care stage + approximate wait</tspan><tspan x="60" dy="19">Final discharge + follow-up info</tspan></text>
+
+    <rect class="node" x="340" y="170" width="250" height="192" rx="14"/>
+    <text class="kicker" x="360" y="196">RECEPTION</text><text class="title" x="360" y="222">Register and check in</text>
+    <text class="body" x="360" y="249"><tspan x="360">Search name + phone; select</tspan><tspan x="360" dy="19">closest match.</tspan><tspan x="360" dy="19">Check in scheduled or walk-in</tspan><tspan x="360" dy="19">to the same encounter and</tspan><tspan x="360" dy="19">triage queue.</tspan></text>
+
+    <rect class="node-soft" x="640" y="170" width="290" height="192" rx="14"/>
+    <text class="kicker" x="660" y="196">TRIAGE NURSE + AI</text><text class="title" x="660" y="222">Assess and confirm</text>
+    <text class="body" x="660" y="249"><tspan x="660">AI structures the complaint</tspan><tspan x="660" dy="19">and suggests urgency.</tspan><tspan x="660" dy="19">Nurse confirms or changes the</tspan><tspan x="660" dy="19">level before queue placement.</tspan></text>
+
+    <rect class="node-soft" x="980" y="170" width="250" height="192" rx="14"/>
+    <text class="kicker" x="1000" y="196">UNIFIED QUEUE</text><text class="title" x="1000" y="222">Prioritize next care</text>
+    <text class="body" x="1000" y="249"><tspan x="1000">1 · Triage urgency</tspan><tspan x="1000" dy="19">2 · Appointment time</tspan><tspan x="1000" dy="19">3 · Arrival time</tspan><tspan x="1000" dy="19">Alert near wait threshold</tspan></text>
+
+    <path class="flow" d="M290 266H334"/><text class="edge-label" x="290" y="254">arrive</text>
+    <path class="flow" d="M590 266H634"/><text class="edge-label" x="592" y="254">one intake</text>
+    <path class="flow" d="M930 266H974"/><text class="edge-label" x="928" y="254">nurse-confirmed</text>
+    <path class="flow" d="M1105 362V424H770"/><text class="edge-label" x="1114" y="405">called for consultation</text>
+
+    <text class="section" x="42" y="458">2 · CONSULTATION AND DEPARTMENT WORK</text>
+    <rect class="node" x="180" y="482" width="430" height="222" rx="14"/>
+    <text class="kicker" x="204" y="510">DOCTOR DASHBOARD</text><text class="title" x="204" y="538">Consult and record the plan</text>
+    <text class="body" x="204" y="568"><tspan x="204">Review history and active encounter.</tspan><tspan x="204" dy="20">Record complaint, findings, assessment,</tspan><tspan x="204" dy="20">and plan with narrative fields.</tspan><tspan x="204" dy="20">AI summary saves as a draft visible to</tspan><tspan x="204" dy="20">the care team; doctor signs before</tspan><tspan x="204" dy="20">it appears in the patient portal.</tspan></text>
+
+    <rect class="node-blue" x="820" y="482" width="430" height="222" rx="14"/>
+    <text class="kicker" x="844" y="510">SHARED DEPARTMENT QUEUE</text><text class="title" x="844" y="538">Claim new work</text>
+    <text class="body" x="844" y="568"><tspan x="844">Lab and pharmacy orders arrive when</tspan><tspan x="844" dy="20">the doctor places them; responsibility</tspan><tspan x="844" dy="20">transfers to the receiving department.</tspan><tspan x="844" dy="20">Authorized staff claim a task before</tspan><tspan x="844" dy="20">starting work. Overdue tasks alert</tspan><tspan x="844" dy="20">the department.</tspan></text>
+    <path class="flow" d="M610 600H814"/><text class="edge-label" x="663" y="588">orders + task handoff</text>
+
+    <rect class="node-blue" x="40" y="752" width="390" height="216" rx="14"/>
+    <text class="kicker" x="62" y="780">LABORATORY</text><text class="title" x="62" y="808">Verify and return result</text>
+    <text class="body" x="62" y="838"><tspan x="62">Track requested test and specimen.</tspan><tspan x="62" dy="20">Authorized lab staff verify result</tspan><tspan x="62" dy="20">before it becomes final for the team.</tspan><tspan x="62" dy="20">Doctor opening a final result auto-</tspan><tspan x="62" dy="20">acknowledges it.</tspan></text>
+
+    <rect class="node-blue" x="535" y="752" width="390" height="216" rx="14"/>
+    <text class="kicker" x="557" y="780">PHARMACY</text><text class="title" x="557" y="808">Record dispensing state</text>
+    <text class="body" x="557" y="838"><tspan x="557">Pharmacist records accepted,</tspan><tspan x="557" dy="20">dispensed, partially dispensed, or</tspan><tspan x="557" dy="20">unavailable. Add a reason when the</tspan><tspan x="557" dy="20">prescription is not fully dispensed.</tspan></text>
+
+    <rect class="node" x="1030" y="752" width="390" height="216" rx="14"/>
+    <text class="kicker" x="1052" y="780">FOLLOW-UP + ALERTS</text><text class="title" x="1052" y="808">Keep next actions visible</text>
+    <text class="body" x="1052" y="838"><tspan x="1052">Alert on long waits and overdue</tspan><tspan x="1052" dy="20">orders, results, or follow-up tasks.</tspan><tspan x="1052" dy="20">Predictive staffing forecasts are</tspan><tspan x="1052" dy="20">outside the selected V1 alerts.</tspan></text>
+
+    <path class="flow" d="M970 704V728H235V746"/><text class="edge-label" x="416" y="721">lab order</text>
+    <path class="flow" d="M970 704V738H730V746"/><text class="edge-label" x="680" y="734">medication order</text>
+    <path class="return" d="M235 968V1004H320V704"/><text class="edge-label" x="252" y="992">verified result + status</text>
+    <path class="return" d="M730 968V1018H470V704"/><text class="edge-label" x="536" y="1010">dispensing status</text>
+
+    <text class="section" x="42" y="1055">3 · INPATIENT ADMISSION AND DISCHARGE</text>
+    <rect class="node" x="40" y="1080" width="340" height="202" rx="14"/>
+    <text class="kicker" x="62" y="1108">ADMISSION ORDER</text><text class="title" x="62" y="1136">Create linked encounter</text>
+    <text class="body" x="62" y="1166"><tspan x="62">Doctor order starts a separate</tspan><tspan x="62" dy="20">inpatient encounter and ward task;</tspan><tspan x="62" dy="20">ward owns it immediately.</tspan><tspan x="62" dy="20">(Q20)</tspan></text>
+
+    <rect class="node" x="410" y="1080" width="340" height="202" rx="14"/>
+    <text class="kicker" x="432" y="1108">BED ASSIGNMENT</text><text class="title" x="432" y="1136">Match an available bed</text>
+    <text class="body" x="432" y="1166"><tspan x="432">System assigns a suitable available</tspan><tspan x="432" dy="20">bed automatically; authorized staff</tspan><tspan x="432" dy="20">can change the assignment.</tspan><tspan x="432" dy="20">(Q19)</tspan></text>
+
+    <rect class="node" x="780" y="1080" width="340" height="202" rx="14"/>
+    <text class="kicker" x="802" y="1108">WARD NURSE</text><text class="title" x="802" y="1136">Record ordered observations</text>
+    <text class="body" x="802" y="1166"><tspan x="802">Follow doctor's observation orders.</tspan><tspan x="802" dy="20">Record structured measurements</tspan><tspan x="802" dy="20">with time and author; add optional</tspan><tspan x="802" dy="20">context note.</tspan></text>
+
+    <rect class="node-soft" x="1150" y="1080" width="270" height="202" rx="14"/>
+    <text class="kicker" x="1172" y="1108">DISCHARGE</text><text class="title" x="1172" y="1136">Prepare and sign</text>
+    <text class="body" x="1172" y="1166"><tspan x="1172">Nurse checklist; doctor signs</tspan><tspan x="1172" dy="20">summary and reviews pending</tspan><tspan x="1172" dy="20">results. Reception books follow-up</tspan><tspan x="1172" dy="20">and sends confirmation.</tspan></text>
+
+    <path class="flow" d="M770 704V1020H210V1074"/><text class="edge-label" x="522" y="1012">admission order</text>
+    <path class="flow" d="M380 1180H404"/><text class="edge-label" x="378" y="1168">bed request</text>
+    <path class="flow" d="M750 1180H774"/><text class="edge-label" x="740" y="1168">ward placement</text>
+    <path class="flow" d="M1120 1180H1144"/><text class="edge-label" x="1118" y="1168">ready for discharge</text>
+
+    <rect class="record" x="40" y="1320" width="1380" height="126" rx="14"/>
+    <text class="kicker" x="64" y="1348">ACCESS AND ADMINISTRATION</text>
+    <text class="body" x="64" y="1376"><tspan font-weight="750">Task access</tspan><tspan> · staff access starts when assigned/claiming and ends when leaving the care team.</tspan><tspan dx="18" font-weight="750">Administrator</tspan><tspan> · central account owner; aggregate operational reports.</tspan></text>
+    <text class="body" x="64" y="1401"><tspan>Clinical records open to an administrator only if assigned to care. Audit log records views, edits, orders, results, and handoffs</tspan><tspan x="64" dy="19">with staff identity, time, encounter, and action. Access events and record changes return to the audit history.</tspan></text>
+  </svg>
+  </div>
+  <footer>Scope reflects the confirmed design choices in this interview. Local hospital workflows and accessibility needs still require validation with staff and patients. This is a design map, not a clinical protocol.</footer>
+</main>
+</body>
+</html>

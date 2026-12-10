@@ -1,0 +1,8 @@
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=0.38cm, every node/.style={draw,align=center,font=\small}, >=Latex]
+\node[rounded corners](req){Request}; \node[diamond,aspect=2,below=of req](auth){Authenticated?}; \node[diamond,aspect=2,below=of auth](scope){Role, facility, active link and action valid?}; \node[rounded corners,below left=0.55cm and 1cm of scope](deny){Deny + audit}; \node[rounded corners,below right=0.55cm and 1cm of scope](allow){Minimum required read/write};
+\draw[->](req)--(auth); \draw[->](auth)--node[right,draw=none]{yes}(scope); \draw[->](auth.west)-|node[pos=.25,above,draw=none]{no}(deny.north); \draw[->](scope.west)-|node[pos=.25,above,draw=none]{no}(deny.north); \draw[->](scope.east)-|node[pos=.25,above,draw=none]{yes}(allow.north);
+\end{tikzpicture}
+\caption{Server-side authorization decision path.}
+\end{figure}

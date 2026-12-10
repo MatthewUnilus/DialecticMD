@@ -1,0 +1,34 @@
+{
+  "purpose": "Slice 21 schema manifest; applied to the private synthetic development project and all columns/indexes verified available on 9 December 2026. Hosted workflow acceptance remains pending.",
+  "databaseId": "dialecticmd",
+  "tableId": "consultation_summaries",
+  "rowSecurity": true,
+  "permissions": [],
+  "columns": [
+    {"key":"facility_id","type":"string","size":36,"required":true},
+    {"key":"encounter_id","type":"string","size":36,"required":true},
+    {"key":"patient_id","type":"string","size":36,"required":true},
+    {"key":"note_version_id","type":"string","size":36,"required":true},
+    {"key":"note_revision","type":"integer","required":true},
+    {"key":"source_fingerprint","type":"string","size":64,"required":true},
+    {"key":"ai_run_id","type":"string","size":36,"required":true},
+    {"key":"summary_text","type":"string","size":8000,"required":true},
+    {"key":"status","type":"string","size":16,"required":true},
+    {"key":"revision","type":"integer","required":true},
+    {"key":"authored_by","type":"string","size":36,"required":true},
+    {"key":"created_at","type":"datetime","required":true},
+    {"key":"previous_version_id","type":"string","size":36,"required":false},
+    {"key":"signed_by","type":"string","size":36,"required":false},
+    {"key":"signed_at","type":"datetime","required":false}
+  ],
+  "indexes": [
+    {"key":"encounter_revision","type":"unique","columns":["encounter_id","revision"]},
+    {"key":"facility_encounter_latest","type":"key","columns":["facility_id","encounter_id","revision"],"orders":["ASC","ASC","DESC"]}
+  ],
+  "existingResourceCompatibility": {
+    "ai_runs": "kind consultation_summary, output_reference holds private summary ID; verify deployed kind/status string constraints.",
+    "patient_publications": "kind and source_type consultation_summary, released_content holds reviewed text; verify existing size and enum/string constraints before activation.",
+    "care_assignments": "facility_id, encounter_id, user_id and active ended_at query must be indexed; verify query acceptance.",
+    "providerActivation": "Disabled pending hosted acceptance. Synthetic-only provider calls require AI_CONSULTATION_SUMMARY_ENABLED=true, an exact encounter ID in AI_CONSULTATION_SUMMARY_SYNTHETIC_ENCOUNTERS and fixed synthetic marker-only source sections. Ordinary consultation notes cannot be sent through this gate. General clinical use requires separate privacy and clinical review. Never set a key in client configuration."
+  }
+}

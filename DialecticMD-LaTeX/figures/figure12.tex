@@ -1,0 +1,9 @@
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\scriptsize, >=Latex]
+\draw (0,0)--(0,-3.7); \draw (3,0)--(3,-3.7); \draw (6,0)--(6,-3.7); \draw (9,0)--(9,-3.7); \draw (12,0)--(12,-3.7);
+\node at (0,0.25){Doctor}; \node at (3,0.25){Function}; \node at (6,0.25){TablesDB}; \node at (9,0.25){Lab staff}; \node at (12,0.25){Realtime};
+\draw[->](0,-0.5)--node[above]{place order}(3,-0.5); \draw[->](3,-0.9)--node[above]{check + commit}(6,-0.9); \draw[->](6,-1.3)--node[above]{order + task + handoff + audit}(3,-1.3); \draw[->](3,-1.7)--node[above]{recipient refresh signal}(12,-1.7); \draw[->](9,-2.1)--node[above]{claim task / submit result}(3,-2.1); \draw[->](3,-2.5)--node[above]{store draft; verify separately}(6,-2.5); \draw[->](3,-2.9)--node[above]{signal authorized viewers}(12,-2.9); \draw[->](12,-3.3)--node[above]{refetch through Function}(0,-3.3);
+\end{tikzpicture}
+\caption{Laboratory order, task, verification and refresh sequence.}
+\end{figure}

@@ -1,0 +1,44 @@
+{
+  "name": "dialecticmd",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "lint": "oxlint",
+    "test": "node --test functions/*/test/*.test.js tests/*.test.mjs",
+    "test:session": "node --test functions/session/test/*.test.js",
+    "test:reception": "node --test functions/reception/test/*.test.js",
+    "test:staff-admin": "node --test functions/staff-admin/test/*.test.js",
+    "test:frontend": "node --test tests/*.test.mjs",
+    "test:intake": "node --test functions/intake/test/*.test.js",
+    "test:appointments": "node --test functions/appointments/test/*.test.js",
+    "test:patient": "node --test functions/patient/test/*.test.js",
+    "test:ai": "node --test functions/ai/test/*.test.js",
+    "test:operations": "node --test functions/operations/test/*.test.js",
+    "demo:preflight": "node scripts/demo-readiness.mjs",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@appwrite.io/react": "^0.2.0",
+    "@astryxdesign/core": "^0.7.19",
+    "@astryxdesign/theme-matcha": "^0.7.19",
+    "@astryxdesign/theme-neutral": "^0.7.19",
+    "@heroicons/react": "^2.2.0",
+    "@tanstack/react-query": "^5.108.4",
+    "appwrite": "^30.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@astryxdesign/cli": "^0.7.19",
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "oxlint": "^1.94.0",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.0"
+  }
+}

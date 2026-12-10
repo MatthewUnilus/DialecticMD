@@ -1,0 +1,11 @@
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\small, every node/.style={draw,rounded corners,align=center,minimum width=2.45cm,minimum height=0.55cm}, >=Latex]
+\node (patient) at (0,0) {Patient}; \node (rec) at (3,1.2) {Reception}; \node (nurse) at (3,0.4) {Nurse}; \node (doc) at (3,-0.4) {Doctor}; \node (dept) at (3,-1.2) {Department staff}; \node (admin) at (6,0) {Administrator};
+\draw[->] (patient)--node[draw=none,above]{own profile / appointments}(rec);
+\draw[->] (rec)--node[draw=none,above]{intake}(nurse); \draw[->] (nurse)--node[draw=none,right]{triage}(doc);
+\draw[->] (doc)--node[draw=none,right]{assessment / orders}(dept); \draw[->,dashed] (admin)--node[draw=none,above]{account + setup only}(rec);
+\node[draw=none,align=center,text width=8cm] at (3,-2.0) {Clinical access is limited by role, facility, active assignment/link and action. Administration alone never grants chart access.};
+\end{tikzpicture}
+\caption{Roles and responsibility boundaries for the prototype.}
+\end{figure}

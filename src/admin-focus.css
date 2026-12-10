@@ -1,0 +1,15 @@
+/* Hallmark · checked: 2026-12-05 · genre: modern-minimal (inferred) · scope: app · screen: staff workspace · v2.0.0
+ * Critique: recompose the staff workspace as a dense clinical workbench: reception keeps the candidate roster beside registration, access review shows counted queues with status and loading states, triage states honestly that its queue has not shipped.
+ * redesign: full · kept: Astryx components and Neutral theme, every link, field and handler · dropped: none
+ * floor: 0 FAIL · reflex: 0 open
+ * built: the project · redesign: full */
+html, body { overflow-x: clip; }
+main :is(button, input, [role='combobox']):focus-visible {
+  outline: 0.125rem solid var(--color-accent);
+  outline-offset: 0.125rem;
+}
+main button:active { transform: translateY(0.0625rem); }
+main button:disabled { cursor: not-allowed; }
+@media (prefers-reduced-motion: reduce) {
+  main button:active { transform: none; }
+}

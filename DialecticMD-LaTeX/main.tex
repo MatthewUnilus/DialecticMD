@@ -1,0 +1,532 @@
+\documentclass[12pt,a4paper,oneside]{report}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{newtxtext,newtxmath}
+\usepackage[left=40mm,right=20mm,top=20mm,bottom=20mm]{geometry}
+\usepackage{setspace}\onehalfspacing
+\usepackage{ragged2e}
+\usepackage{graphicx,booktabs,xltabular,array,caption,tikz,hyperref,enumitem}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,calc}
+\hypersetup{colorlinks=true,linkcolor=black,urlcolor=blue,citecolor=black}
+\captionsetup{font=small,labelfont=bf,justification=centering,singlelinecheck=false}
+\setlength{\parindent}{0pt}\setlength{\parskip}{6pt}
+\setcounter{secnumdepth}{3}\setcounter{tocdepth}{2}
+\begin{document}\RaggedRight
+\begin{titlepage}
+\centering
+{\Large\bfseries SCHOOL OF TECHNOLOGY AND SOCIAL SCIENCES\par}
+\vspace{1.2cm}{\LARGE\bfseries FINAL YEAR PROJECT REPORT\par}
+\vspace{1.2cm}{\Large\bfseries Development of DialecticMD, a Hospital Patient Flow and Care Coordination System\par}
+\vspace{1.4cm}Submitted in partial fulfilment of the requirements for the award of\\Bachelor of Information Systems and Technology\par
+\vfill{\large Mathew Kabalata\par}BIT23120234\par\vfill Supervisor: Mr Monde Moses\par 21 June 2026\par
+\end{titlepage}
+\pagenumbering{roman}
+\chapter*{Abstract}\addcontentsline{toc}{chapter}{Abstract}
+DialecticMD is a role-based web application prototype designed to make patient flow and departmental responsibility visible across reception, triage, consultation, laboratory, pharmacy and ward workflows. The completed prototype supports patient accounts and appointments, reception intake, nurse-confirmed urgency, doctor-led consultation, department tasks and handoffs, laboratory result verification, pharmacy work, ward admission and bed assignment, doctor-directed observations, and discharge preparation. Appwrite provides authentication, team membership, private data storage, server-side workflow operations and recipient-scoped refresh signals. Clinical records are protected by role, facility and active-care relationship checks. The project was evaluated through functional and access-control checks using synthetic data. It was not deployed for clinical use, and no real-world clinical outcomes or AI performance were measured. Local workflow validation, external security review and clinical evaluation remain future work.\par
+\chapter*{Declaration}\addcontentsline{toc}{chapter}{Declaration}
+I declare that this report describes the DialecticMD project work completed for this final year project. Sources and limitations are identified in the report.\par
+\chapter*{Acknowledgements}\addcontentsline{toc}{chapter}{Acknowledgements}
+I acknowledge the guidance of my supervisor and the feedback that informed the project workflow and documentation.\par
+\tableofcontents
+\listoffigures
+\listoftables
+\clearpage\pagenumbering{arabic}
+\chapter{Introduction}
+\section*{1.1 Project Title}\addcontentsline{toc}{section}{1.1 Project Title}
+The project is titled Development of DialecticMD, a Hospital Patient Flow and Care Coordination System. DialecticMD is a role-based web application that connects patient arrival, clinical assessment, department work, admission and discharge preparation.\par
+DialecticMD supports authorized staff and patients through defined workflow stages. Staff record and review information within role and care-assignment boundaries, while tasks and handoffs identify the next responsible team. Clinical decisions remain with qualified health workers. The completed academic prototype was evaluated with synthetic records and was not clinically validated.\par
+\section*{1.1.0 Target reader}\addcontentsline{toc}{section}{1.1.0 Target reader}
+The target readers are the project supervisor, academic assessors, hospital administrators, clinical staff and information-systems stakeholders who need to understand the design, implementation and limits of the completed prototype.\par
+The report also serves future developers by documenting the problem, system design, research method, implementation, evaluation and limitations.\par
+\section*{1.2 Project objectives}\addcontentsline{toc}{section}{1.2 Project objectives}
+The main objective was to design, implement and evaluate DialecticMD as a secure role-based prototype supporting patient and work movement from registration through discharge preparation.\par
+The system supports patient registration, patient-submitted details, appointment management and walk-in check-in.\par
+The system provides role-based triage, consultation, laboratory, pharmacy and ward workflows, with staff confirmation for clinical decisions.\par
+The system records departmental tasks and handoffs so the next responsible team can identify and claim its work.\par
+The system stores patient and workflow information in private Appwrite TablesDB tables, with access controlled through authenticated server Functions.\par
+The system provides a patient portal for a patient’s own submissions, appointments and information that staff have approved for release.\par
+\subsection*{1.2.1 Core Functions}\addcontentsline{toc}{subsection}{1.2.1 Core Functions}
+Core functions include account access, staff access management, patient registration and verified account linking, appointments, walk-in check-in, manually confirmed triage, doctor consultation, laboratory requests and results, pharmacy status, linked inpatient admission, bed assignment, observation plans, ward measurements and discharge preparation.\par
+\subsection*{1.2.2 Enhanced Functions}\addcontentsline{toc}{subsection}{1.2.2 Enhanced Functions}
+The completed prototype also includes bed assignment, doctor-directed observations, ward measurements and discharge preparation. AI-generated triage suggestions, AI consultation summaries, external message delivery, predictive alerts, aggregate operational reporting and a production rollout are not implemented in the verified build.\par
+\subsection*{1.2.3 Special Features}\addcontentsline{toc}{subsection}{1.2.3 Special Features}
+The current build has no AI model or provider integration. The agreed design specifies that any future triage suggestion would require nurse confirmation and any generated consultation summary would remain a doctor-reviewed draft. Patient destination recommendations are outside V1.\par
+\subsection*{1.2.4 Areas not covered by the project}\addcontentsline{toc}{subsection}{1.2.4 Areas not covered by the project}
+The system does not diagnose illness, prescribe treatment, replace clinical judgment or make final clinical decisions. It is a completed academic prototype evaluated with synthetic development data and was not approved for live patient care. AI features, complete patient-facing discharge publication and production deployment were outside the implemented release.\par
+\section*{1.3 Functionalities of the system}\addcontentsline{toc}{section}{1.3 Functionalities of the system}
+DialecticMD supports patient registration, verified account linking, appointment workflows and walk-in check-in. Staff access is role-based and checked by Appwrite Functions. Patient accounts can submit their own details and view their own authorised information.\par
+Triage staff claim a task, record an assessment and confirm urgency. The queue uses a synthetic development configuration. No AI recommendations are active.\par
+Doctors claim consultations, record versioned notes, place laboratory and medication orders, open final laboratory results with an acknowledgement record, and place admission orders that create linked inpatient encounters and ward tasks. Laboratory staff claim work and verify results. Pharmacy staff record acceptance and supply status.\par
+\section*{1.4 Tangible and intangible benefits}\addcontentsline{toc}{section}{1.4 Tangible and intangible benefits}
+The expected benefits were improved visibility of patient flow, clearer ownership of department tasks, consistent audit records and controlled access to information. These benefits were design objectives; the project did not measure them in a live care environment.\par
+\subsection*{1.4.1 Tangible benefits}\addcontentsline{toc}{subsection}{1.4.1 Tangible benefits}
+The prototype orders the triage queue by nurse-confirmed urgency and configured timing. It demonstrates structured queue visibility; it does not establish a reduction in waiting time.\par
+The system captures a nurse-authored assessment and confirmed urgency in structured records, alongside a timestamp and responsible user. The project did not compare this documentation with a paper baseline.\par
+Structured workflow records provide a basis for future operational reporting after governance and retention rules are defined. Aggregate reporting is outside the verified build.\par
+The triage queue sorts work by nurse-confirmed urgency using a synthetic development configuration that requires local clinical validation.\par
+\subsection*{1.4.2 Intangible benefit}\addcontentsline{toc}{subsection}{1.4.2 Intangible benefit}
+A visible queue, task owner and recorded assessment may help staff understand how work is progressing. Staff confidence was not measured.\par
+The portal separates patient-owned information from internal clinical drafts and provides approved information when available. Patient trust was not measured.\par
+The workflow makes handoffs and task states visible for demonstration and training. It is not a clinical training or decision authority.\par
+\chapter{Problem statement}
+\section*{2.1 The issue addressed}\addcontentsline{toc}{section}{2.1 The issue addressed}
+The project addresses fragmented patient-flow information and unclear responsibility as a patient moves between reception, triage, consultation and supporting departments. DialecticMD models a linked workflow with role-specific access, tasks and handoffs.\par
+Emergency-department crowding has been associated with delays across input, throughput and output processes (Morley et al., 2018). DialecticMD addresses the information-coordination portion of this problem by linking encounters, department tasks and handoffs; it does not address staffing or physical capacity.\par
+\section*{2.2 Main workflow challenges}\addcontentsline{toc}{section}{2.2 Main workflow challenges}
+The main challenge is that triage staff must make fast prioritization decisions while working with limited time, high patient volume, incomplete symptom descriptions, and pressure from patients and relatives. Manual prioritization depends heavily on the experience of the person on duty and on how clearly each patient's symptoms is communicated.\par
+Medical emergencies may not be obvious at first contact. Patients may describe symptoms incompletely or in everyday language. DialecticMD records a patient submission separately from a nurse assessment, but it does not infer urgency from text or replace clinical judgment.\par
+\section*{2.3 Conditions that increase workflow pressure}\addcontentsline{toc}{section}{2.3 Conditions that increase workflow pressure}
+These conditions become harder to manage when staff lack a shared digital view of new arrivals and assigned work.\par
+\section*{2.4 Reasons to believe}\addcontentsline{toc}{section}{2.4 Reasons to believe}
+Structured triage instruments show how consistent assessment frameworks can group urgency, but their use requires trained staff and implementation suited to the local context (AHRQ, 2012). Research on AI also emphasizes careful evaluation, oversight and monitoring; the current DialecticMD build does not implement an AI model.\par
+The literature supports structured workflows and careful oversight of decision support. DialecticMD implements manual nurse-confirmed urgency; AI support is outside the completed build.\par
+\section*{2.5 Challenges in building the system}\addcontentsline{toc}{section}{2.5 Challenges in building the system}
+The principal project limitations are the absence of local workflow validation, independent user evaluation, clinical testing, approved urgency and bed rules, complete follow-up messaging and production deployment.\par
+Data quality remains a limitation because symptom and measurement records depend on accurate staff entry. Validation rules reduce formatting errors but cannot establish the clinical truth of submitted information.\par
+The implemented V1 uses English text entry only and does not include natural-language processing, translation or voice input. Local terminology and multilingual support require separate design and evaluation.\par
+Algorithmic bias is a future concern if AI features are added. The current build does not use a trained prioritisation model and must not be described as delivering AI-derived clinical decisions.\par
+Under-triage remains a clinical risk that would require local safety evaluation before any automated prioritisation. Current queue urgency is confirmed by a nurse and uses an explicitly synthetic, unvalidated configuration.\par
+Privacy and confidentiality require access controls, data minimization, secure storage and a defined retention policy. The prototype implements server-side access checks and private development tables, but has not undergone an independent security or privacy assessment.\par
+Workflow fit remains untested with representative hospital staff. The role-specific interface was developed from the project specification and needs usability evaluation before operational use.\par
+Staff adoption was not studied. Any future decision-support extension must present suggestions as drafts and preserve clinician authority.\par
+\section*{2.6 Solution}\addcontentsline{toc}{section}{2.6 Solution}
+The solution is DialecticMD, a role-based patient-flow and care-coordination prototype. It supports registration, appointments, walk-ins, triage, consultation, laboratory, pharmacy and linked inpatient workflows, with records and access managed through Appwrite.\par
+The system records nurse-confirmed triage urgency and task ownership across departments. AI triage and consultation-summary functions are not present in the verified application.\par
+Patients move through linked encounters and department tasks. The application records care stage and responsible work. The verified build includes discharge preparation; full follow-up scheduling and patient-facing discharge publication are outside the documented acceptance.\par
+Human oversight remains central. Staff roles control which actions are available, and clinical decisions remain with qualified health workers.\par
+The application uses Appwrite Auth, Teams, private TablesDB tables and server Functions. Development and acceptance work uses synthetic accounts and records. No real patient data is included in the documented acceptance evidence.\par
+\chapter{Literature review}
+The literature review examined emergency triage, hospital crowding, handoffs, digital health, interoperability, access control, software quality and the governance requirements for clinical AI. The review supports a human-controlled workflow prototype; it does not establish the effectiveness of DialecticMD.\par
+\section*{3.1 Existing tools}\addcontentsline{toc}{section}{3.1 Existing tools}
+Several existing tools and frameworks informed the literature review. Symptom-assessment products use structured questions to organize patient-reported information. Clinical decision-support products demonstrate possible staff-facing prompts. Vendor descriptions were used to identify design patterns, not as independent evidence of safety or effectiveness.\par
+Corti AI had been reviewed as an example of artificial intelligence used in emergency-call and healthcare-support environments. Its work showed that AI could assist frontline staff by analysing speech, symptoms, and workflow data, but it also showed that such tools required careful deployment, monitoring, and clinical governance (Corti, 2024).\par
+KATE by Mednition had been reviewed as a triage decision-support system for emergency departments. It demonstrated that machine learning could be applied to emergency-department triage data to alert staff when a patient's acuity might need reconsideration. The key lesson was that AI triage tools worked best when they supported nurse judgement rather than replacing it (Mednition, 2024).\par
+Established triage frameworks such as the Emergency Severity Index were also reviewed. The ESI approach showed that structured triage could help group patients by acuity and expected resources, which made it useful as a conceptual guide for designing priority categories in DialecticMD (Gilboy et al., 2020).\par
+\section*{3.2 Advantages of current tools}\addcontentsline{toc}{section}{3.2 Advantages of current tools}
+Research and published system descriptions identify possible benefits of structured digital intake: more consistent questions, clearer documentation and prompts for relevant information. These benefits depend on appropriate clinical governance and local testing, and were not measured in DialecticMD.\par
+The literature also showed that machine-learning systems had potential to support clinical prediction when they were trained on relevant data, evaluated carefully, and introduced with proper clinical oversight (Rajkomar, Dean and Kohane, 2019). This supported the idea that DialecticMD could be valuable if it was designed as a controlled decision-support prototype rather than an unsupervised decision-maker.\par
+\section*{3.3 Weakness with current tools}\addcontentsline{toc}{section}{3.3 Weakness with current tools}
+The reviewed tools also had weaknesses. General symptom checkers had not always been tailored to a specific hospital workflow, and many had depended on internet access, patient self-reporting, or broad medical knowledge bases that might not fit the local hospital casualty environment.\par
+A major risk in clinical algorithms is that the target, features or training data can encode unequal treatment. Obermeyer et al. (2019) demonstrated this problem in a population-health algorithm. DialecticMD therefore does not use an unvalidated model to set urgency.\par
+Another weakness was explainability. If clinical staff could not understand why a system had recommended a priority level, they might ignore it or follow it blindly. The reviewed literature therefore supported the need for a simple explanation of each priority recommendation.\par
+\section*{3.4 Whom was this system being addressed to?}\addcontentsline{toc}{section}{3.4 Whom was this system being addressed to?}
+The system is intended for patients, reception staff, triage nurses, doctors, laboratory staff, pharmacy staff, ward staff, department heads and central administrators. Each role has a defined workspace and a limited information need.\par
+\section*{3.5 Domain \& Technical Research}\addcontentsline{toc}{section}{3.5 Domain \& Technical Research}
+Domain research covered patient flow, emergency triage, handoffs and the responsibilities of reception, nursing, doctors, laboratories, pharmacy and ward teams. WHO guidance identifies communication during handovers and the transfer of key information at discharge as patient-safety concerns (WHO, 2007).\par
+Technical research covered web application design, structured data, authorization, workflow transactions, realtime refresh and software quality. The implementation uses React, TypeScript, Vite, Astryx components and Appwrite. No NLP or external health-record integration was implemented.\par
+The system architecture uses a lightweight React interface, Appwrite authentication and database services, and server Functions for protected workflow operations. This arrangement keeps secrets out of the browser and centralizes access checks.\par
+\section*{3.6 Development methodology}\addcontentsline{toc}{section}{3.6 Development methodology}
+The project used an incremental, slice-based development method. Each slice connected a user action to its screen, data model, server authorization, audit behavior and focused acceptance checks before dependent workflows were added.\par
+The project used an incremental, slice-based development process. Each slice connected a user action to its screen, data model, server authorization, audit behavior and focused acceptance checks before later workflows were added.\par
+\chapter{Research and Development Methods}
+This chapter describes the completed research and development method. Secondary research informed the workflow and safety boundaries. The proposal-reported questionnaire is the only primary research result included; no interviews, direct observations or clinical trials are claimed.\par
+\section*{4.1 Secondary Research Methods}\addcontentsline{toc}{section}{4.1 Secondary Research Methods}
+Secondary research reviewed published and official sources on emergency triage, digital health, clinical decision support, health-data security, ethics and software quality. The purpose was to identify workflow and engineering lessons for the completed prototype.\par
+Emergency-triage literature was reviewed to understand how urgency categories are assigned and why a patient’s clinical risk must take precedence over arrival order. The Emergency Severity Index handbook provided a reference for structured triage thinking (Gilboy et al., 2020).\par
+Emergency-care guidance was reviewed to understand how timeliness, safety and system capacity relate to crowded emergency settings (World Health Organization, 2019).\par
+AI and machine-learning literature was reviewed to understand possible decision-support benefits and the need for evaluation, transparency and human supervision (Rajkomar, Dean and Kohane, 2019).\par
+Algorithmic-bias research was reviewed to identify risks when data does not represent the population in which a model is used (Obermeyer et al., 2019).\par
+Published descriptions of symptom-assessment and clinical-support products were reviewed for patterns such as structured questioning and clinician oversight. Vendor descriptions were not treated as independent evidence of effectiveness.\par
+Ethical and privacy guidance informed the report’s limits on consent, confidentiality, access control and sensitive data use. No identifiable patient data was used in development.\par
+The secondary research informed a context-specific workflow application with role-based access, traceable handoffs and human-controlled clinical decisions. AI support remains a future feature and is not evidence of a validated model.\par
+\section*{4.2 Primary research evidence and ethical boundaries}\addcontentsline{toc}{section}{4.2 Primary research evidence and ethical boundaries}
+The proposal describes an online questionnaire distributed to medical students on clinical rotations. Its prose states 25 respondents, but each displayed chart shows 22 responses. The raw response export was unavailable, so findings are transcribed using the chart denominator and are not treated as representative or clinically validating evidence.\par
+The available project record does not document ethics approval for additional interviews, observations or patient research. This report therefore makes no claims that those activities were conducted.\par
+No site-specific permission or named healthcare institution is claimed. Any future staff or patient research must first obtain the relevant academic and operational approvals.\par
+The questionnaire results are included only as described in the original proposal. The underlying participant materials and raw export were unavailable for this revision, so consent details and response-level data could not be independently reviewed.\par
+No patient-identifiable information was used in development. Synthetic records were used for technical checks. Any future research involving health information must apply appropriate approval, consent and data-protection controls.\par
+The only primary research evidence used here is the questionnaire summary reported in the proposal. Interviews and direct observation are not claimed.\par
+\section*{4.3 Questionnaire evidence and limitations}\addcontentsline{toc}{section}{4.3 Questionnaire evidence and limitations}
+The questionnaire described in the proposal asked about queue delays, trust in decision support, hardware preferences and human override. The prose and charts report different sample sizes (25 and 22 respectively); this report uses the displayed chart counts and records the unavailable raw export as a limitation.\par
+The questionnaire questions addressed reported queue delays, attitudes toward priority suggestions, device preferences and the need for human override. Their findings are summarized in Chapter 5 as proposal-reported. The original raw response file was not available for recalculation.\par
+\chapter{Data Analysis and Design}
+This chapter presents the questionnaire findings reported in the proposal and describes the system design. The respondent group was medical students on clinical rotations. The findings are not a representative hospital survey without supporting sampling evidence.\par
+The proposal reports that an online questionnaire was distributed to 25 medical students across clinical rotations. The respondent count and percentages are transcribed from that report; raw responses and denominator details were not available for independent verification.\par
+\input{figures/figure1}
+The first reported question concerned respondents’ experience of triage delays.\par
+\textbf{Q1. Queue delays: The proposal reports that over 90.9\% of respondents saw triage bottlenecks every shift. This reflects the respondents’ reported experience and is not a measured hospital-wide delay.}\textbf{}\textbf{}\par
+\input{figures/figure2}
+The second reported question concerned willingness to use a suggested priority and the importance of clinical override.\par
+\textbf{Q2. Trust and practicality: The proposal reports that about 95.5\% of respondents would use a system-generated priority suggestion, while respondents also supported clinical override. These opinions do not show system accuracy or clinical safety.}\textbf{}\textbf{}\par
+\input{figures/figure3}
+The third reported question concerned the device respondents preferred for the workflow.\par
+\textbf{Q3. Hardware preferences: The proposal records a preference for tablets among respondents. This has not been verified as a hospital-wide hardware assessment.}\textbf{}\textbf{}\par
+\section*{5.1 Research Conclusion}\addcontentsline{toc}{section}{5.1 Research Conclusion}
+The questionnaire findings suggest interest in clearer queue support and human control. DialecticMD has since expanded into a role-based hospital workflow prototype, including multiple departments and patient account functions. It uses manually confirmed urgency. The reported questionnaire does not validate the software or an AI model.\par
+\section*{5.2 System Design}\addcontentsline{toc}{section}{5.2 System Design}
+The design has evolved from a triage-only concept to a React and TypeScript application using Appwrite for authentication, private data tables, server-side access checks and workflow Functions.\par
+\subsection*{5.2.1 Design Diagrams}\addcontentsline{toc}{subsection}{5.2.1 Design Diagrams}
+To map the system's logic and data structures, the following models were developed:\par
+This report presents the completed academic prototype and its documented development evidence. Patient-flow and ward workflow functions were implemented with synthetic records. The available tests establish software behavior only; they do not establish clinical validity or operational outcomes.\par
+\input{figures/figure4}
+\input{figures/figure5}
+\input{figures/figure6}
+\input{figures/figure7}
+\input{figures/figure8}
+\input{figures/figure9}
+\subsection*{5.3.1 Functional and quality requirements}\addcontentsline{toc}{subsection}{5.3.1 Functional and quality requirements}
+The requirements connect each screen to the backend operation and acceptance evidence. The complete traceability matrix is in Appendix D.\par
+\begin{xltabular}{\textwidth}{XXX}
+\caption{Functional and quality requirements.}\\
+\toprule
+\textbf{ID} & \textbf{Requirement} & \textbf{Verification focus} \\
+\midrule
+FR-01 & Authenticate patient and staff with managed sessions. & Protected route denied without session. \\
+FR-02 & Keep staff role assignment centrally managed. & Patient cannot select a staff role. \\
+FR-03 & Require explicit patient selection and verified linking. & No automatic demographic link. \\
+FR-04 & Route booked and walk-in arrivals to common intake. & One encounter and triage task. \\
+FR-05 & Require nurse confirmation of urgency. & Only confirmed value affects queue. \\
+FR-06 & Create department task and handoff from order. & Related changes commit together. \\
+FR-07 & Preserve clinical versions and authorship. & Signed/final records are not overwritten. \\
+FR-08 & Limit patient portal to own approved information. & Active link and approval checked server-side. \\
+NFR-01 & Deny by default; check each protected action. & Role, facility and assignment denials. \\
+NFR-02 & Make retry and concurrency outcomes explicit. & Receipts, transactions and constraints. \\
+\bottomrule
+\end{xltabular}
+\input{figures/figure10}
+\input{figures/figure11}
+The system distinguishes a patient from an encounter. A patient record represents identity and longer-term linkage; an encounter represents one visit or admission episode. A patient may have several encounters, but the active episode remains identifiable while reception, triage, consultation and support departments work on related tasks. This prevents the same visit from being fragmented into unrelated departmental records.\par
+A department task is the operational representation of work that remains to be performed. It carries an encounter link, task type, receiving department, status and claim information. A handoff records why the next action moved and identifies the receiving team. This allows a reviewer to distinguish “an order exists” from “the order has been acted on.”\par
+The use-case model includes patients, reception staff, triage nurses, doctors, laboratory staff, pharmacy staff, ward staff, department heads and central administrators. Each actor has a different purpose and information need. Patients manage their own submissions and appointments. Reception handles identification and arrival. Clinical roles access encounter information only when role and care assignment allow it. Administrative work does not grant chart access by default.\par
+A protected read begins with an authenticated session. The Function identifies the caller, checks the active staff profile or verified patient link, verifies current team membership and facility, and validates the requested encounter or task. A missing, stale or inconsistent relationship causes denial. This process runs on every request, because a hidden button is not a security boundary.\par
+The data-flow design separates a Realtime signal from clinical content. A recipient-specific revision tells the client that information may have changed. The client then reloads the relevant queue or encounter through the Function, which rechecks authorization. No patient name, symptom, order or result is sent in a broad refresh event.\par
+\section*{5.4 Department Data and Information Lifecycle}\addcontentsline{toc}{section}{5.4 Department Data and Information Lifecycle}
+The patient record begins at reception with identity and contact details required to locate or create a chart. Search terms are normalized for bounded facility-scoped matching. A search result is a candidate, not an automatic identity decision. Reception records which candidate was selected and the action is audited. This design acknowledges that name and phone number are imperfect identifiers and that human confirmation is still required.\par
+Appointment data records the requested time, department, patient, status and change history. It answers scheduling questions, not clinical priority. When a person arrives, check-in records the arrival path and time. A scheduled visit and a walk-in both create an encounter and a triage task, so appointment status cannot bypass nurse assessment.\par
+Triage data contains the complaint narrative, assessment fields, urgency and authoring time. The nurse’s confirmed urgency is distinct from the original patient submission. The system records a versioned assessment so a later correction does not erase what was first documented. Queue order is derived from confirmed urgency and configured timing fields.\par
+Consultation data is authored by a doctor assigned to the encounter. The note has revisions and a signed state. Orders refer to the same encounter and identify the receiving department. A lab request and medicine request create separate work items so each department can claim the work appropriate to its role.\par
+Laboratory data includes the order link, result content, draft/final state, verifier and timestamps. Result creation and verification are separate actions. The clinician’s acknowledgement is another record because “result is final” and “assigned doctor has opened it” describe different events. Neither state alone proves that the result was acted on clinically.\par
+Pharmacy data records how much of a medication request was supplied or why it was not. Partial and unavailable states are preserved rather than collapsed into a generic completed status. This allows the care team to see unresolved supply without implying that the application chooses an alternative treatment.\par
+Inpatient data begins with a doctor’s admission order, which creates a linked inpatient encounter and ward task. Bed availability is represented explicitly and reservation is protected against two active assignments to the same bed. A ward observation plan is authored by a doctor; nurses enter values only for the planned measures and units.\par
+Discharge data combines nurse preparation, doctor review, outstanding-work visibility and a signed patient-facing summary. The system keeps clinical drafts separate from released content. Follow-up intent is stored separately from a confirmed appointment so an intention to follow up is not mistaken for a booked visit.\par
+Across every department, audit events record who performed a protected action and when. Command receipts allow safe retry after a timeout. Recipient refresh rows alert the correct user that current data may have changed. These operational records are not clinical observations and must not be treated as such.\par
+\section*{5.5 Information Access by Workflow Stage}\addcontentsline{toc}{section}{5.5 Information Access by Workflow Stage}
+At arrival, reception can search and register identity, manage the appointment and check the patient in. Reception receives only enough clinical context to complete intake. The system does not expose consultation text merely because a receptionist can see a patient’s name.\par
+During triage, an eligible nurse can see the queue for the assigned department and claim a task. The claimed nurse can inspect the encounter context required for assessment. Other nurses cannot silently open a claim held by someone else, and a patient account cannot use the clinical queue.\par
+During consultation, the assigned doctor can review the triage assessment, relevant permitted history, orders and results. The doctor can write a draft note and sign a final version. The patient portal does not publish the draft. An administrator can operate accounts without being granted the chart.\par
+When a laboratory task is created, the receiving team sees its own work queue and the information required to perform the requested test. Laboratory users do not gain unrestricted access to the patient’s full longitudinal record. Verification authority belongs to the designated laboratory role.\par
+When a medicine task is created, pharmacy users see the order and its operational context. They record the true supply outcome and any required reason. A pharmacist’s task access does not provide general editing rights over consultation notes or triage history.\par
+During ward care, an assigned ward nurse can see the admission task, bed status, active observation plan and recorded measurements. The nurse does not author the doctor’s observation plan. The treating doctor can review ward information and prepare discharge. The nurse checklist cannot sign the doctor’s summary.\par
+At discharge, the doctor reviews current open tasks and results before signing. Patient-facing content contains only approved material. Staff access ends when the care assignment is ended; sensitive Functions re-check this status on every later request.\par
+Access is therefore contextual rather than purely role-based. A role says which kind of work a user may perform; a facility and assignment identify where and for whom that work may be performed. Both dimensions are necessary to avoid turning a job title into an unrestricted chart key.\par
+\section*{6.13 Reception and Patient Portal Implementation}\addcontentsline{toc}{section}{6.13 Reception and Patient Portal Implementation}
+The reception workspace supports patient search, registration, explicit candidate selection, patient-account verification, appointment management and arrival check-in. Candidate search is bounded so that an ordinary query does not expose an unbounded identity directory. Each patient identifier returned is audited before the response is released; if the audit cannot be written, the Function fails closed.\par
+Registration uses a client request identifier to make repeated submissions idempotent. A successful registration and its audit record are committed together. Patient account linking requires an explicit action by a reception user after identity verification. An exact email match does not create a link automatically, because a contact address is not sufficient proof that a portal user owns an existing chart.\par
+The patient portal derives the caller from the Appwrite session. A caller cannot choose a patient ID to obtain another person’s submissions. The Function checks the active patient-account link before returning appointments or clinical-facing content. Submission creation is idempotent; reusing the same request identifier for a different account is rejected.\par
+General health information is static and non-personalized. It does not route a patient to a destination or interpret symptoms. This honors the agreed V1 boundary and avoids implying that a public informational page is a substitute for clinical assessment.\par
+\section*{6.14 Triage, Consultation, Laboratory and Pharmacy Implementation}\addcontentsline{toc}{section}{6.14 Triage, Consultation, Laboratory and Pharmacy Implementation}
+Triage task claiming creates a deterministic assignment and changes the task state in one transaction. If two eligible nurses claim at nearly the same time, only one assignment can commit. The other request receives an explicit “claimed by another nurse” outcome. Releasing a claim ends the assignment and returns the task to the queue. Every subsequent detail or assessment route checks the active claim again.\par
+The urgency scheme is stored as facility configuration and read by the server on each request. It is marked synthetic and locally unvalidated. Missing or malformed configuration fails closed rather than applying an undocumented default. The queue returns server time to avoid calculating wait duration solely from a client clock.\par
+Doctor consultation access requires an active doctor assignment for the encounter. A newly assigned doctor can continue a predecessor’s draft while authorship of each revision is retained. Saving a note appends a revision. Signing records the reviewing doctor and makes that version immutable. An amendment links to the prior version and records its reason.\par
+Laboratory orders create a department task and handoff when placed. The laboratory user claims work and saves results as a draft before an authorized verifier finalizes them. A doctor acknowledgement is recorded only on explicit open, not on a preview. This distinction preserves a clear history of result creation, verification and review.\par
+Medication requests create pharmacy work. A pharmacy user claims the task before recording accepted, dispensed, partially dispensed or unavailable status. Incomplete outcomes require an explanatory reason. The status update and relevant audit/receipt work are committed as a coherent command, preventing the interface from showing success before the server confirms it.\par
+\section*{6.15 Ward, Bed and Observation Implementation}\addcontentsline{toc}{section}{6.15 Ward, Bed and Observation Implementation}
+Admission creates a linked inpatient encounter from the outpatient episode. A ward task and handoff are created at the point the doctor places the order, which follows the product decision that responsibility transfers with the order. The admission remains visible even if no bed is available.\par
+Automatic bed selection uses facility-configured suitability tags and a deterministic ordering rule. A unique active-bed index is the final protection against conflicting reservations. If the preferred bed is taken between selection and commit, the command retries selection; if no suitable bed remains, it records an awaiting-bed state. This is an application-level conflict path, not a clinically approved bed allocation policy.\par
+Ward staff can move a bed assignment only while holding the current admission task claim and must give a reason. The old bed, new bed, assignment history, encounter status, audit event and refresh signal update together. This prevents a bed board from displaying a move that the assignment history does not support.\par
+Observation plans are structured and versioned. A doctor can create or amend an inpatient plan only for an encounter under the doctor’s current assignment. A nurse must hold the ward claim and can record only the measurement type and unit currently specified. Invalid numerical input, an absent plan or a stale plan revision is rejected. Amendments preserve earlier plans and measurements.\par
+\section*{7.5 Testing Procedure and Results Interpretation}\addcontentsline{toc}{section}{7.5 Testing Procedure and Results Interpretation}
+Each command test began with a known synthetic fixture and a stated actor role. The test submitted a valid request, inspected the returned status and compared persisted rows with the expected state. Negative tests changed one authorization condition at a time, such as removing the active assignment or using the wrong department role. Retry tests submitted an identical command key twice and verified that the operation did not create duplicate records.\par
+Concurrency scenarios used competing requests that targeted the same task, note revision or bed. The expected behavior was a single committed owner or version, with the losing request receiving a conflict response that could be safely handled by refreshing current state. These cases are important because two users can see the same queue item before either has claimed it.\par
+Transaction rollback checks forced an audit-write failure in a local test double. The expected behavior was that the related encounter, order, task, assignment, receipt and signal did not partially commit. This establishes local transaction boundary behavior for the exercised command; it does not establish how every production infrastructure failure will behave.\par
+Authentication checks probed protected routes without a session and expected an unauthorized response. Role checks used synthetic caller contexts and verified that staff outside the department or encounter assignment were denied. The hosted checks recorded in the development log were unauthenticated probes; a complete hosted authenticated matrix remains a gap.\par
+The test record is stronger for deterministic server-side rules than for visual usability. Automated acceptance can prove that a patient-role request is rejected in the tested path, but it cannot prove that a nurse understands a status label, that a patient can use the portal with assistive technology, or that the workflow matches local clinical practice.\par
+\chapter{System Implementation}
+DialecticMD was implemented as a web application using React, TypeScript and Vite. Appwrite provides authentication, Teams for staff roles, private TablesDB tables, server Functions for protected reads and writes, and Realtime refresh signals where required. The browser contains public project identifiers only. Server Functions authenticate users and check current roles and assignments before protected actions.\par
+\section*{6.1 Implementation environment}\addcontentsline{toc}{section}{6.1 Implementation environment}
+The development application uses the Appwrite project named DialecticMD in the Frankfurt region. The local address recorded in the project is \url{http://localhost:5174/}. The interface uses Astryx Core components. Development and acceptance checks use synthetic accounts and records.\par
+\section*{6.2 Implemented workflow modules}\addcontentsline{toc}{section}{6.2 Implemented workflow modules}
+\textbf{Identity and staff access. }Patient account registration and recovery use Appwrite Auth. Central administrators manage staff access while department heads request roles. Teams hold staff roles, and private staff profiles determine active access.\par
+\textbf{Reception and patient access. }Reception staff can search and register patients, explicitly select among possible matches, and verify account links. Patients can submit their own details and view their own allowed information.\par
+\textbf{Appointments and arrival. }Reception can book and manage appointments. Scheduled arrivals and walk-ins enter the triage workflow after check-in.\par
+\textbf{Triage and consultation. }A nurse claims a triage task, records an assessment and confirms urgency. A doctor claims a consultation, writes a versioned note and places orders. Triage urgency is manual and uses a synthetic configuration.\par
+\textbf{Laboratory and pharmacy. }Lab staff claim orders, enter results and verify final results. An assigned doctor explicitly opens final results, creating an acknowledgement. Pharmacy staff claim medication tasks and record supply status.\par
+\textbf{Inpatient admission. }A doctor’s admission order creates a linked inpatient encounter, ward task and handoff. Ward staff can claim and release the task.\par
+\section*{6.3 Features outside the verified build}\addcontentsline{toc}{section}{6.3 Features outside the verified build}
+The verified build includes bed reservation and correction, doctor observation plans, ward measurements and discharge preparation. The project does not include AI triage, AI consultation drafts, external message delivery, predictive alerts, aggregate reporting or a production clinical deployment.\par
+\section*{6.4 Security and data handling}\addcontentsline{toc}{section}{6.4 Security and data handling}
+Clinical and identity tables use Row Security with no direct browser grants. Protected access goes through Appwrite Functions, which check the authenticated caller and the relevant role, facility, assignment or account link. Audit events and command receipts support traceability and safe retries. Patient access is limited to the patient’s own records and approved patient-facing information. An administrator role alone does not open clinical charts.\par
+\section*{6.5 Implementation limits}\addcontentsline{toc}{section}{6.5 Implementation limits}
+The completed academic prototype was evaluated through synthetic development workflows. Hosted authenticated acceptance for every role and clinical validation were outside the available evidence.\par
+Appwrite TablesDB provides structured tables, typed columns, relationships, indexes, transactions and permission controls. These features fit a workflow in which patients, encounters, tasks and results are linked but require scoped access (Appwrite, n.d.-a). (Appwrite, n.d.-a).\par
+Appwrite separates client account sessions from privileged user management. DialecticMD uses the browser SDK for sign-in and server Functions for staff provisioning and clinical operations. No API key is embedded in the browser. Functions use scoped server capabilities and still authorize the current caller before each action (Appwrite, n.d.-d). (Appwrite, n.d.-d).\par
+The data model follows concepts similar to FHIR workflow resources: ServiceRequest expresses requested service, Task represents work to perform, and DiagnosticReport or Observation expresses resulting information. DialecticMD does not claim FHIR conformance or external EHR exchange (HL7, 2019; HL7, 2022). (HL7, 2019; HL7, 2022).\par
+Published triage instruments require trained users and deliberate implementation. The project queue uses a synthetic urgency configuration and is not a validated clinical scale; software sorting is not a substitute for assessment by a qualified nurse (AHRQ, 2012). (AHRQ, 2012).\par
+WHO patient-safety guidance recommends structured communication during handovers, time for questions and confirmation, and clear information at discharge. DialecticMD records handoff and pending-work data but does not replace verbal communication or local policy (WHO, 2007). (WHO, 2007).\par
+\input{figures/figure12}
+\input{figures/figure13}
+\input{figures/figure14}
+\section*{7.4.1 Representative acceptance matrix}\addcontentsline{toc}{section}{7.4.1 Representative acceptance matrix}
+The results below summarize representative synthetic tests in the development record; they are not clinical validation.\par
+\begin{xltabular}{\textwidth}{XXX}
+\caption{Representative synthetic acceptance checks.}\\
+\toprule
+\textbf{Scenario} & \textbf{Expected result} & \textbf{Evidence boundary} \\
+\midrule
+Unauthenticated protected request & 401/unauthorized, no record returned. & Hosted unauthenticated probes. \\
+Two workers claim one task & One active claim; other receives conflict. & Synthetic concurrency check. \\
+Same command is retried & Existing result returned without duplication. & Idempotency receipt test. \\
+Same key, changed payload & Reject conflicting replay. & Request fingerprint check. \\
+Audit write fails in transaction & Workflow rows roll back. & Local test stub injection. \\
+Patient asks for draft result & Draft is excluded from patient response. & Publication rule; synthetic data. \\
+Stale note/plan revision & Conflict; current version retained. & Optimistic revision check. \\
+Two admissions reserve one bed & At most one active bed assignment. & Simulated unique-index conflict. \\
+\bottomrule
+\end{xltabular}
+\section*{7.4.2 Test limitations}\addcontentsline{toc}{section}{7.4.2 Test limitations}
+Testing did not include an approved clinical study, an independent hospital usability evaluation, an accuracy study, a penetration test, a formal accessibility audit or a production-scale load test. The hosted authenticated role matrix was not completed in the available records. Conclusions therefore apply only to the tested synthetic software scenarios.\par
+\chapter{System Testing}
+Testing recorded in the project log used synthetic users and records. Checks focused on workflow behavior, permissions, persistence, retries and competing claims. The evidence below describes software acceptance, not clinical validation.\par
+\section*{7.1 Testing approach}\addcontentsline{toc}{section}{7.1 Testing approach}
+Targeted functional and integration checks were run against Appwrite Functions and the local browser application. Synthetic user JWTs represented application roles. The developer performed the checks. Individual test durations were not consistently recorded, so this draft makes no duration claim.\par
+\section*{7.2 Reported functional and access checks}\addcontentsline{toc}{section}{7.2 Reported functional and access checks}
+\textbf{Authentication and roles. }Synthetic staff and patient sessions were checked. A patient without a staff role could not open staff workflows. Staff deactivation blocked later protected requests using the same session.\par
+\textbf{Patient records and account links. }Similar names and shared contact details remained separate selectable records. Linking an account required an explicit reception action. Revoking a link removed chart access.\par
+\textbf{Appointments and arrival. }Retries returned existing records. A conflicting booking for the same department and slot was rejected. Scheduled arrivals and walk-ins entered the shared triage flow after check-in.\par
+\textbf{Triage and task claims. }Two synthetic nurses competing for one task produced one winner. The losing user could not view the claimed detail. Nurse confirmation set queue urgency, and retries did not create another assessment.\par
+\textbf{Clinical notes and orders. }Doctor access depended on an active assignment. Notes kept revisions. Lab and medication orders created department work and handoffs. A result preview did not mark it opened.\par
+\textbf{Laboratory and pharmacy. }Unverified results remained drafts. An authorised verifier finalised results. A pharmacist had to claim work before recording supply status. Incomplete supply required a reason.\par
+\textbf{Admission. }Competing ward claims produced one winner. Releasing a claim ended the assignment and returned the task to the queue. The old claimant lost detail access.\par
+\textbf{Failure and retry handling. }Selected duplicate commands replayed existing results. Partial staff-provisioning failures remained visible as retryable states, and conflicting records were refused.\par
+\section*{7.3 Testing limitations}\addcontentsline{toc}{section}{7.3 Testing limitations}
+The test record does not establish clinical safety, triage accuracy, usability across the hospital workforce, accessibility, performance under hospital load or production approval. Slices 14–17 still need authenticated acceptance in Appwrite. Test durations and a complete formal defect register were not recorded. Test sheets and screenshots should be appended only when available, anonymised and cross-referenced.\par
+Reception produces identity, appointment and arrival data. This data establishes who is seeking care and when the encounter begins. Reception does not decide clinical urgency. The intake Function validates appointment state and patient identity, creates an encounter and triage task together, and records an audit event. If the same check-in is retried, the idempotency receipt prevents a second encounter.\par
+Triage produces a nurse-authored assessment and confirmed urgency. The original patient narrative and the clinical assessment have different authors and should remain distinguishable. The nurse queue uses urgency first and configured timing as a tie-breaker. The software does not decide the urgency and does not automatically direct the patient to another service.\par
+Consultation produces a structured clinical note, diagnosis/assessment narrative, treatment plan and orders. A saved draft can be revised by an assigned doctor. Signing produces a stable final version. An order is a request for work; it does not itself prove that the requested test or treatment occurred. The receiving task records progress and completion.\par
+Laboratory work produces a draft result and then, after verification, a final result. The record includes its order and encounter relationship, the worker who entered it and the authorized verifier. A doctor acknowledgement captures explicit opening of the final result. The system does not infer interpretation, diagnosis or treatment from the value.\par
+Pharmacy work produces an operational supply outcome. Accepted, dispensed, partially dispensed and unavailable states are distinguishable because a medicine order may not be fully supplied. The application records the exception and hands unresolved work back to the care team; it does not select a substitute medicine.\par
+Inpatient work produces a linked encounter, ward assignment, bed history, observation plan, measurements and discharge preparation. The treating doctor owns the observation instructions and final discharge authorization. Ward staff own the measurement and checklist actions assigned to them. A move or amendment retains its previous version and reason.\par
+Patient-facing work is a separate publication boundary. Patients can view their own appointments and submissions, along with content explicitly released for them. A staff-authored draft, an unverified laboratory result or an internal handoff is not automatically published. The portal’s active account link is checked on every request.\par
+Operational administration produces access-request, membership and deactivation records. A department head requests a role; central administration provisions or removes that access. Because administrative responsibilities do not imply clinical care, a user must hold a separate active care assignment before opening an encounter.\par
+\chapter{Critical Evaluation}
+DialecticMD has developed from a triage queue concept into a broader prototype for coordinating patient flow and departmental work. Its implemented strengths include role-specific workflows, explicit task ownership, linked outpatient and inpatient encounters, versioned records, audit events and checks against unauthorised access. Synthetic acceptance checks provide evidence that selected software workflows behave as designed.\par
+\section*{8.1 Usefulness to intended users}\addcontentsline{toc}{section}{8.1 Usefulness to intended users}
+Reception staff can register patients, manage appointments and check in arrivals. Nurses can claim triage work and confirm urgency. Doctors can record consultation notes, place orders and review final results. Lab and pharmacy staff can work from claimed departmental tasks. Ward staff can claim admission work. Patients can access their own submitted details and appointments when account linking is verified.\par
+\section*{8.2 Limitations}\addcontentsline{toc}{section}{8.2 Limitations}
+• The system has not been evaluated in the hospital using real workflows or patient data.\par
+• AI triage and AI consultation summaries are not implemented. Triage urgency is currently entered and confirmed by a nurse.\par
+• Bed, observation and discharge workflows are incomplete. Follow-up scheduling and operational reporting remain planned.\par
+• Urgency levels and bed suitability rules are synthetic and require local approval.\par
+• V1 is English text-only. It does not provide voice entry, translation or patient destination recommendations.\par
+• The local preview and development Appwrite project are not a production deployment.\par
+\section*{8.3 Overall assessment}\addcontentsline{toc}{section}{8.3 Overall assessment}
+The prototype demonstrates a connected technical workflow across several hospital roles in synthetic development scenarios. It is not evidence that patient waiting times have decreased or that clinical outcomes have improved. Those benefits require evaluation with hospital approval and appropriate safeguards.\par
+\chapter{Conclusion}
+This project has produced a working prototype of DialecticMD for selected patient-flow and departmental workflows. The implementation extends beyond the original triage-only scope and includes patient registration, appointments, arrival, triage, consultation, laboratory, pharmacy and linked inpatient admission. Project records document role checks, audit events, task claims, handoffs and synthetic acceptance evidence.\par
+The project is presented as a completed academic prototype. Its limitations are the absence of clinical validation, independent user evaluation, approved local urgency and bed rules, AI implementation, production rollout and measured outcomes.\par
+The main computational challenge has been preserving correct links and access rules across users, patients, encounters, tasks and departmental handoffs while handling retries and competing claims. The project required combining interface design, authentication, data modelling and server-side authorisation within a changing workflow.\par
+Further work should complete the in-progress slices, validate the workflow with authorised hospital stakeholders, finish and document testing, and evaluate usability and operational impact in an approved setting. AI features would require separate data governance, model evaluation, clinician review and safety assessment.\par
+The project has provided experience in iterative software development, healthcare workflow modelling, role-based access, secure backend design and the distinction between a software prototype and a clinically validated system.\par
+Appwrite (n.d.-a) Databases and TablesDB. Appwrite Documentation. Available at: \url{https://appwrite.io/docs/products/databases} (Accessed: 7 December 2026).\par
+Appwrite (n.d.-b) Database permissions. Appwrite Documentation. Available at: \url{https://appwrite.io/docs/products/databases/tablesdb/permissions} (Accessed: 7 December 2026).\par
+Appwrite (n.d.-c) Realtime authentication. Appwrite Documentation. Available at: \url{https://appwrite.io/docs/apis/realtime/authentication} (Accessed: 7 December 2026).\par
+Appwrite (n.d.-d) Accounts. Appwrite Documentation. Available at: \url{https://appwrite.io/docs/products/auth/accounts} (Accessed: 7 December 2026).\par
+HL7 (2019) Workflow. FHIR Release 4. Available at: \url{https://hl7.org/fhir/R4/workflow.html} (Accessed: 7 December 2026).\par
+HL7 (2022) ServiceRequest. FHIR Release 4B. Available at: \url{https://hl7.org/fhir/R4B/servicerequest.html} (Accessed: 7 December 2026).\par
+OWASP (n.d.) Authorization Cheat Sheet. OWASP Cheat Sheet Series. Available at: \url{https://cheatsheetseries.owasp.org/cheatsheets/Authorization\_Cheat\_Sheet.html} (Accessed: 7 December 2026).\par
+World Health Organization (2007) Communication During Patient Hand-Overs. Patient Safety Solutions, Volume 1, Solution 3. Geneva: WHO. Available at: \url{https://www.who.int/docs/default-source/patient-safety/patient-safety-solutions/ps-solution3-communication-during-patient-handovers.pdf} (Accessed: 7 December 2026).\par
+World Health Organization (2016) Transitions of Care. Technical Series on Safer Primary Care. Geneva: WHO. Available at: \url{https://www.who.int/publications/i/item/9789241511599} (Accessed: 7 December 2026).\par
+World Health Organization (2021) Global Strategy on Digital Health 2020–2025. Geneva: WHO. Available at: \url{https://www.who.int/docs/default-source/documents/gs4dhdaa2a9f352b0445bafbc79ca799dce4d.pdf} (Accessed: 7 December 2026).\par
+World Health Organization (2021) Ethics and Governance of Artificial Intelligence for Health. Geneva: WHO. Available at: \url{https://www.who.int/publications/i/item/9789240029200} (Accessed: 7 December 2026).\par
+\chapter*{References}\addcontentsline{toc}{chapter}{References}
+Ada Health (2024) Ada Health: AI-powered symptom assessment. Available at: \url{https://ada.com/} (Accessed: 18 June 2026).\par
+Corti (2024) Corti AI healthcare support platform. Available at: \url{https://www.corti.ai/} (Accessed: 18 June 2026).\par
+Gilboy, N., Tanabe, P., Travers, D. and Rosenau, A.M. (2020) Emergency Severity Index (ESI): A triage tool for emergency department care, Version 4. Rockville, MD: Agency for Healthcare Research and Quality.\par
+Kreimeyer, K., Foster, M., Pandey, A., Arya, N., Halford, G., Jones, S.F., Forshee, R., Walderhaug, M. and Botsis, T. (2017) 'Natural language processing systems for capturing and standardizing unstructured clinical information: A systematic review', Journal of Biomedical Informatics, 73, pp. 14-29.\par
+Mednition (2024) KATE AI clinical decision support for emergency departments. Available at: \url{https://www.mednition.com/} (Accessed: 18 June 2026).\par
+Morley, C., Unwin, M., Peterson, G.M., Stankovich, J. and Kinsman, L. (2018) 'Emergency department crowding: A systematic review of causes, consequences and solutions', PLOS ONE, 13(8), e0203316.\par
+Obermeyer, Z., Powers, B., Vogeli, C. and Mullainathan, S. (2019) 'Dissecting racial bias in an algorithm used to manage the health of populations', Science, 366(6464), pp. 447-453.\par
+Rajkomar, A., Dean, J. and Kohane, I. (2019) 'Machine learning in medicine', New England Journal of Medicine, 380(14), pp. 1347-1358.\par
+Republic of Zambia (2021) Data Protection Act No. 3 of 2021. Lusaka: Government Printer.\par
+Sommerville, I. (2016) Software Engineering. 10th edn. Boston: Pearson.\par
+World Health Organization (2019) Emergency care systems for universal health coverage: Ensuring timely care for the acutely ill and injured. Geneva: World Health Organization.\par
+World Medical Association (2013) 'World Medical Association Declaration of Helsinki: Ethical principles for medical research involving human subjects', JAMA, 310(20), pp. 2191-2194.\par
+
+\appendix
+\chapter{Data Dictionary and Access Matrix}
+This summary describes the principal entities in the prototype. The live schema also contains configuration, revision, indexing and operational fields.\par
+\begin{xltabular}{\textwidth}{XXX}
+\caption{Core data dictionary and access boundaries.}\\
+\toprule
+\textbf{Entity} & \textbf{Purpose} & \textbf{Access boundary} \\
+\midrule
+patients & Longer-term patient identity. & Reception facility scope; care roles need assignment. \\
+patient\_account\_links & Verified patient account relation. & Only an active link grants own-chart access. \\
+appointments & Requested and confirmed visit. & Patient own account and reception scope. \\
+encounters & One visit or admission episode. & Private; current care relationship required. \\
+tasks & Department work item. & Eligible department role; claim for action. \\
+care\_assignments & Current staff relationship to encounter. & Server-managed and checked each request. \\
+triage\_assessments & Nurse-authored urgency and assessment. & Triage role with active claim; append-only. \\
+consultation\_notes & Doctor note revisions/signatures. & Assigned doctor; signed history preserved. \\
+orders and handoffs & Requested work and receiving responsibility. & Assigned clinician creates; team sees own task. \\
+lab\_results & Draft and verified result versions. & Lab role to verify; doctor assignment to review. \\
+dispenses & Medicine supply status. & Pharmacy team and claimed task. \\
+beds / assignments & Bed status and assignment history. & Ward workflow; unique active bed. \\
+observation\_plans / observations & Doctor plan and nurse measurements. & Doctor controls plan; ward nurse records. \\
+discharges / followups & Preparation, authorization and intent. & Nurse preparation, doctor review/sign-off. \\
+audit\_events & Sensitive access and change history. & Function-written; restricted review. \\
+command\_receipts & Safe retry records. & Function-managed per actor command. \\
+user\_signals & Recipient refresh version. & Recipient-only; no clinical payload. \\
+\bottomrule
+\end{xltabular}
+\chapter{Role-Based Use Cases}
+Patient: sign up or sign in, manage personal appointments, submit visit information and view only released information linked to the patient account. Patients cannot select a staff role or connect themselves to an existing chart.\par
+Reception: search within the facility, distinguish candidate matches, register a patient, verify a patient account link, manage appointments and check in scheduled or walk-in arrivals. Reception does not receive unrestricted clinical-note access.\par
+Triage nurse: open the department queue, claim an available task, record an assessment and personally confirm urgency. The configured development urgency levels are not clinical policy.\par
+Doctor: claim consultation work, review permitted context, create and sign notes, place diagnostic or medication orders, request admission, define an observation plan and authorize discharge. Corrections to signed history are amendments.\par
+Laboratory, pharmacy and ward staff: claim their own department work and record its outcome. Their authority applies to the assigned task, not every patient chart.\par
+Department head and central administrator: manage access requests and staff membership within assigned authority. Administrative access alone does not open a clinical chart.\par
+\chapter{Demonstration Walkthrough}
+1. Use the synthetic reception account to register a demonstration patient and select the correct candidate explicitly.\par
+2. Book or request an appointment, or check in the patient as a walk-in; confirm that one encounter and triage task are created.\par
+3. Use the synthetic nurse account to claim the task, enter an assessment and confirm urgency manually.\par
+4. Use an assigned synthetic doctor account to create a consultation revision and place a laboratory or medication order.\par
+5. Use the correct department account to claim and complete work; verify final-result status and handoff ownership.\par
+6. Demonstrate admission into a linked inpatient encounter, synthetic bed reservation and observation measurement recorded against a doctor plan.\par
+7. Prepare discharge, review pending work, and show the patient-facing publication boundary.\par
+8. Repeat one unauthorized request and show that the Function denies access. Use only synthetic records throughout.\par
+\chapter{Requirements Traceability}
+\begin{xltabular}{\textwidth}{XXXX}
+\caption{Requirements traceability matrix.}\\
+\toprule
+\textbf{Requirement} & \textbf{Workspace} & \textbf{Backend record / operation} & \textbf{Evidence} \\
+\midrule
+Identity and account link & Reception; Patient Portal & patients; patient\_account\_links & Verified-link synthetic checks. \\
+Appointments and intake & Appointments; Reception & appointments; encounters; tasks & Retry and check-in checks. \\
+Nurse-confirmed triage & Triage Queue & triage\_assessments; care\_assignments & Claim race and confirmation. \\
+Consultation and orders & Doctor Workspace & consultation\_notes; orders; handoffs & Assignment and revision checks. \\
+Lab result lifecycle & Lab Workspace & lab\_results; acknowledgements & Draft, verify and review behavior. \\
+Medication status & Pharmacy Workspace & dispenses; tasks & Claim and outcome checks. \\
+Admission and ward work & Doctor; Ward & encounters; beds; observations & Synthetic bed and plan checks. \\
+Discharge preparation & Ward; Doctor & discharges; followups; tasks & Pending-work and role split. \\
+Audit and reliable retry & All protected modules & audit\_events; command\_receipts; signals & Replay, denial and rollback tests. \\
+\bottomrule
+\end{xltabular}
+\chapter{Detailed Acceptance Scenario Matrix}
+\begin{xltabular}{\textwidth}{XXXX}
+\caption{Expanded acceptance scenario matrix.}\\
+\toprule
+\textbf{Test ID} & \textbf{Precondition and action} & \textbf{Expected system result} & \textbf{Evidence note} \\
+\midrule
+AT-01 & Reception searches a patient with two similar names. & Both candidates remain distinct; no automatic chart is selected. & Synthetic identity search. \\
+AT-02 & Reception links a patient account after identity review. & Only the selected account receives the active link. & Explicit action required. \\
+AT-03 & Patient requests another patient’s submission by ID. & Function denies; no other patient information is returned. & Server-side ownership check. \\
+AT-04 & Reception checks in a scheduled appointment twice. & One encounter and one triage task exist. & Idempotent check-in. \\
+AT-05 & Nurse submits a triage assessment without a claim. & Function denies the write. & Assignment check. \\
+AT-06 & Doctor signs a note and then corrects it. & Signed note remains; correction is a linked amendment. & Append-only history. \\
+AT-07 & Lab worker saves a draft without verification. & Care team sees draft state; patient release excludes it. & Draft/final boundary. \\
+AT-08 & Pharmacist records partial supply without reason. & Function rejects incomplete outcome. & Input validation. \\
+AT-09 & Doctor places admission order while no bed is suitable. & Ward work remains visible as awaiting bed. & No silent dropped admission. \\
+AT-10 & Nurse records measurement against an old plan revision. & Stale plan conflict; nurse reloads current plan. & Optimistic concurrency. \\
+AT-11 & Doctor reviews discharge while an order is open. & Pending task remains visible to doctor. & Current server-state review. \\
+AT-12 & Audit event write fails during transactional command. & Related rows do not partially persist. & Local failure injection. \\
+AT-13 & Staff profile is deactivated before a later read. & Next protected Function call is denied. & Current profile recheck. \\
+AT-14 & Realtime session changes from one account to another. & Old subscription is discarded and new role-scoped data is fetched. & Requires hosted session exercise. \\
+\bottomrule
+\end{xltabular}
+\chapter{Glossary}
+\begin{xltabular}{\textwidth}{XX}
+\caption{Project glossary.}\\
+\toprule
+\textbf{Term} & \textbf{Meaning in this project} \\
+\midrule
+Patient chart & Longer-term identity record to which visits are linked. \\
+Encounter & One visit or admission episode. \\
+Handoff & Recorded transfer of the next action and its responsible team. \\
+Task & Department work item that can be claimed and completed. \\
+Care assignment & Time-bounded relationship between a staff member and encounter/task. \\
+Draft & Work in progress that has not been signed or verified. \\
+Final result & Laboratory content confirmed by an authorized verifier. \\
+Acknowledgement & Evidence that an assigned doctor explicitly opened a final result; not proof of clinical action. \\
+Idempotency & Behavior where retrying the same command does not create a second effect. \\
+Row Security & Appwrite TablesDB capability that scopes row access when configured. \\
+Synthetic data & Fictional test records used to exercise software without real patient information. \\
+Realtime signal & Recipient-specific revision notice that triggers an authorized refetch. \\
+\bottomrule
+\end{xltabular}
+\chapter{Department Workflow and Record Responsibilities}
+\section*{G.1 Reception}\addcontentsline{toc}{section}{G.1 Reception}
+Reception creates or confirms the patient identity, records appointment state and arrival, and starts the encounter. Reception may view the minimum information needed to prevent a duplicate registration and direct the intake task. The system audits identity searches and changes. Reception never confirms triage urgency or signs clinical notes.\par
+\section*{G.2 Triage}\addcontentsline{toc}{section}{G.2 Triage}
+The nurse receives a task from the common arrival queue, claims it and records an assessment. The urgency is confirmed manually before the consultation queue uses it. The claim determines the current work owner. Release or deactivation ends the active assignment and blocks later detail access.\par
+\section*{G.3 Consultation}\addcontentsline{toc}{section}{G.3 Consultation}
+The doctor reviews assigned encounter context, enters a note and signs the final clinical statement. The doctor may create laboratory, medication or admission orders. Those commands also create downstream department tasks and handoffs so the next action has a visible owner.\par
+\section*{G.4 Laboratory}\addcontentsline{toc}{section}{G.4 Laboratory}
+Laboratory staff view assigned laboratory requests, claim work, enter result content and use a separate verification action. The verification step gives the result a final state. The doctor then opens the final result and a separate acknowledgement record is created.\par
+\section*{G.5 Pharmacy}\addcontentsline{toc}{section}{G.5 Pharmacy}
+Pharmacy staff claim medication requests and record what was supplied. Partial or unavailable supply includes a reason, so the care team can see that the order did not complete as expected. The supply record is not a substitute for a doctor’s treatment decision.\par
+\section*{G.6 Ward}\addcontentsline{toc}{section}{G.6 Ward}
+Ward staff receive admission tasks, claim the work and use the ward workspace to review bed assignment and current observation instructions. Nurses record only measurements specified in the active doctor plan. The nurse checklist prepares discharge but does not sign the doctor’s summary.\par
+\section*{G.7 Patient portal}\addcontentsline{toc}{section}{G.7 Patient portal}
+The patient submits information, manages appointments and views only the patient’s own content made available through an active verified link. Realtime updates trigger a server-authorized refetch. The portal does not receive internal queue or draft clinical information.\par
+\section*{G.8 Administration}\addcontentsline{toc}{section}{G.8 Administration}
+The central administrator reviews staff access requests and membership changes. Department heads can request access for their units. Every protected operation checks the current membership and active profile; removing access blocks subsequent requests.\par
+\chapter{Data Security and Privacy Review}
+Confidentiality is supported through private TablesDB tables, row security, minimal Function responses and assignment-aware checks. Authorization is performed on the server for every protected read or write. OWASP recommends least privilege, deny-by-default behavior and checking permissions on every request (OWASP, n.d.). The implementation follows these principles in its workflow Functions; a separate independent security assessment has not been completed.\par
+Integrity is supported by transaction boundaries, stable command identifiers, uniqueness indexes and append-only clinical versions. A transaction groups related changes so a task cannot be committed without its handoff or audit event in the exercised command. A command receipt makes the same request safe to retry and refuses reuse with different content.\par
+Accountability is supported by audit events for sensitive views and changes. Audit data should have restricted access and a defined retention schedule. It should record enough context to review an event while avoiding unnecessary duplication of clinical narrative. Operational review of audit history requires a designated purpose and authorized role.\par
+Availability and recovery depend on managed service availability, network connectivity, backups and operational procedures. The academic prototype does not have a documented disaster recovery exercise or production service-level target. A live implementation needs tested restore procedures, incident handling, monitoring and staff guidance for network interruption.\par
+Data minimization is applied by returning bounded search results and role-relevant encounter details. Patient identity matching is confirmed by reception rather than automated. The development environment uses synthetic records. Test credentials and project secrets must remain outside browser bundles, logs and report appendices.\par
+Privacy controls in software do not by themselves establish legal compliance. A deployment would require a jurisdiction-specific review of lawful basis, consent, retention, data subject rights, cross-border hosting, breach response, processor agreements and institutional governance.\par
+\chapter{Expanded Test Execution Notes}
+For an authorization denial test, create two synthetic staff users with different department roles and one encounter assigned to only one user. Sign in as the ineligible user and call the protected route directly, bypassing the interface. The expected outcome is a denial with no clinical fields in the response. Repeat after ending the eligible user’s assignment to confirm that access is rechecked rather than cached as permanent.\par
+For idempotency, send the same command name, actor and request identifier twice with identical input. Confirm that the second response refers to the same operation and that the row counts for encounter, task, order and receipt do not increase. Then reuse that identifier with a changed payload; the Function should reject the request and leave the original records unchanged.\par
+For a claim conflict, arrange two eligible workers to claim one unassigned task as close together as the test harness allows. Confirm that only one active assignment exists, the task has one owner, and the losing response indicates that the task has already been claimed. Verify that the losing user cannot subsequently read the claimed encounter detail.\par
+For a version conflict, load a draft note or observation plan at revision N in two sessions. Save a revision in the first session, then submit the second session’s stale revision. Confirm a conflict response, retain the first committed version and show a refresh path to the second user.\par
+For a transactional rollback, configure the local test double to reject an audit write after the command has staged its other related rows. Confirm that the whole operation is rolled back and that no success state is shown to the browser. This remains a local simulation unless the same failure mode is safely exercised in a hosted test environment.\par
+For a patient publication boundary, create a staff-only draft and a final approved patient-facing record for synthetic accounts. Request the portal response as the linked patient and verify that only the approved content is present. Repeat using an unrelated patient account and after revoking the original link.\par
+These procedures describe repeatable acceptance evidence but do not replace formal test records signed by independent testers. Before submission, the project owner should retain screenshots or logs from the executed synthetic tests and ensure no credentials, real patient identifiers or private secrets are visible.\par
+\chapter{Role-Specific Operating Guide}
+\section*{J.1 Patient account and appointment}\addcontentsline{toc}{section}{J.1 Patient account and appointment}
+The patient begins from the public sign-in or registration screen and uses an individual account. The patient submits only information about their own visit. Appointment actions show whether the request is awaiting confirmation, confirmed, rescheduled or cancelled. A requested time is not a confirmed appointment until the server commits the change. The patient portal derives the account identity from the active Appwrite session and checks its verified chart link before returning encounter-related information. If the link has been revoked, the next protected request no longer returns chart data. The patient sees content explicitly released for patient viewing and does not see internal tasks, staff access requests, unsigned notes or unverified results. The public health-information page contains general information and is not personalized triage advice.\par
+\section*{J.2 Reception intake}\addcontentsline{toc}{section}{J.2 Reception intake}
+Reception searches for a patient within the correct facility using the permitted name or phone search fields. All candidate matches remain visible until the staff member selects the intended record. If no existing candidate is correct, reception creates a new record after the required identity checks. A patient account link is a separate action and requires identity verification; a matching email alone does not link a chart. Reception may book or confirm an appointment, or check a person in as a walk-in. Check-in creates the encounter and triage task in one server transaction. Reception confirms success only after the Function reports a committed response. If a network retry occurs with the same request identifier, the prior operation is returned instead of duplicating the encounter.\par
+\section*{J.3 Triage nurse}\addcontentsline{toc}{section}{J.3 Triage nurse}
+The nurse opens the queue for the assigned department and claims an awaiting triage task. The system records one active claim; a second worker attempting to claim the same task receives a conflict and must refresh. The assigned nurse reviews the submitted narrative and permitted encounter context, records the clinical assessment and confirms the urgency. The urgency setting in development is synthetic and is not an approved triage protocol. The nurse’s confirmation, author and time are saved as a versioned assessment. Once committed, the triage task completes and consultation work becomes visible according to the configured queue. The nurse can release an uncompleted claim; after release, the former claimant no longer has active-task access.\par
+\section*{J.4 Doctor consultation}\addcontentsline{toc}{section}{J.4 Doctor consultation}
+The doctor opens the consultation queue and claims eligible work. The Function verifies the doctor’s current membership, facility and assignment before returning clinical context. The doctor saves a structured note draft and may create further revisions. Signing is a separate action that creates a final version; edits to signed history are amendments with an explanation. The doctor can place laboratory, medication or admission orders. Placing an order creates receiving-department work and transfers the next action to that team. A doctor reviews a verified final result explicitly; previewing the result does not create an acknowledgement. Before discharge preparation, the doctor reviews current pending tasks, results and supply outcomes.\par
+\section*{J.5 Laboratory staff}\addcontentsline{toc}{section}{J.5 Laboratory staff}
+A laboratory worker opens the assigned department queue and claims a laboratory task. The work item links to the originating doctor’s order and encounter. The worker enters the result as a draft, checks that the intended patient and encounter match, and submits it for verification. Only an eligible verifier can make the result final. The verified result retains its author, verifier and version history. A correction appends a later version rather than erasing the prior verified result. The system returns the final result to the assigned care team. An assigned doctor must open the final result to record acknowledgement; this event does not by itself prove that clinical action was taken.\par
+\section*{J.6 Pharmacy staff}\addcontentsline{toc}{section}{J.6 Pharmacy staff}
+A pharmacy worker claims the medicine task and reviews the order and necessary encounter context. The worker records the actual outcome as accepted, dispensed, partially dispensed or unavailable. If the entire request was not supplied, the reason is recorded so the clinical team can see what remains unresolved. Pharmacy staff do not change the doctor’s order or choose a replacement treatment through the application. Task completion records the supply outcome and refreshes the appropriate care-team view. If an action fails before commit, the interface must continue to show the prior state and permit a safe retry.\par
+\section*{J.7 Ward staff}\addcontentsline{toc}{section}{J.7 Ward staff}
+Ward staff claim the admission task and review the linked inpatient encounter. The bed board distinguishes available, reserved and occupied assignments. Automatic selection follows the synthetic suitability configuration; it must not be treated as locally approved bed policy. If there is no suitable bed, the ward task remains visible as awaiting bed. An authorized ward worker may move the bed assignment with a reason, and the change updates both bed states and assignment history together. Nurses review the active doctor-authored observation plan and record measurements only for configured measurement types and units. A changed plan revision causes a stale measurement form to be rejected until refreshed. The nurse completes discharge preparation without signing the doctor’s summary.\par
+\section*{J.8 Central administrator and department head}\addcontentsline{toc}{section}{J.8 Central administrator and department head}
+A department head submits or reviews a request for staff access within the assigned department. A central administrator verifies the requested role and provisions membership through the staff-management Function. Account approval, membership and private staff profile are coordinated and audited. Partial provisioning errors remain visible for reconciliation and safe retry. Deactivation marks the staff profile inactive; protected Functions check that current status rather than trusting a role cached in the browser. Neither a department-head role nor a central-admin role grants clinical chart access. A user who also provides care must hold a separate clinical role and active assignment.\par
+\chapter{Department Data and Handoff Summary}
+\begin{xltabular}{\textwidth}{XXX}
+\caption{Department-generated records and handoff responsibilities.}\\
+\toprule
+\textbf{Stage / team} & \textbf{Main records generated} & \textbf{Next responsible team or recipient} \\
+\midrule
+Registration and reception & Patient identity, appointment, check-in and encounter start. & Triage nurse receives an awaiting-triage task. \\
+Triage & Assessment, confirmed urgency, authored time and current task state. & Doctor queue receives the next consultation work. \\
+Consultation & Versioned note, diagnostic/medication/admission order and handoff. & Laboratory, pharmacy or ward team claims its own task. \\
+Laboratory & Draft result, verification record, final result and timestamps. & Assigned doctor reviews final result; acknowledgement is separate. \\
+Pharmacy & Claim, supply status and reason for partial/unavailable outcome. & Care team reviews unresolved medication work. \\
+Ward & Bed history, observations, nurse checklist and preparation state. & Treating doctor reviews pending work and signs discharge. \\
+Discharge & Doctor-authored summary, approval and patient-facing release state. & Patient receives approved content; follow-up scheduling may be separate. \\
+System operations & Audit events, command receipts and recipient signal revisions. & Authorized operator reviews operational records under policy. \\
+\bottomrule
+\end{xltabular}
+\chapter{Operational and Recovery Considerations}
+\section*{L.1 Network interruption}\addcontentsline{toc}{section}{L.1 Network interruption}
+The server commit is authoritative. When a request times out, a user should refresh or retry using the same command identifier rather than repeating the action with a new identifier. The interface should not show a completed state until the Function confirms commit. A Realtime gap is recovered through a fresh authorized read after focus, reconnect or session renewal. The prototype’s transactional commands and receipts support safe retry for selected workflows, but no complete offline mode is implemented.\par
+\section*{L.2 Account change and session expiry}\addcontentsline{toc}{section}{L.2 Account change and session expiry}
+Realtime subscriptions use the authenticated session that existed when the subscription was created. After logout, account switch or expiry, the client must disconnect subscriptions, clear cached role and encounter state, establish the new session, and subscribe again. The server independently checks current profile and assignment status on each protected request, so a stale screen cannot authorize an action.\par
+\section*{L.3 Error states and user recovery}\addcontentsline{toc}{section}{L.3 Error states and user recovery}
+An authorization denial should tell the user that the action is not available, without revealing whether another patient or encounter exists. A claim conflict should return the worker to the updated queue. A stale revision should preserve the user’s unsaved input where possible and provide a controlled refresh path. A transaction error should leave the previous state visible. Internal logs must omit secrets and unnecessary patient text.\par
+\section*{L.4 Operational readiness}\addcontentsline{toc}{section}{L.4 Operational readiness}
+A production operator would need documented account bootstrap and recovery, environment separation, scoped Function credentials, backup and restore procedures, incident response, monitoring, rate limits and a release process. Those operational controls were not established by the academic prototype and are not implied by Appwrite hosting. Before live use, a responsible institution would also need to approve the clinical workflow, data policy, retention period, role matrix and local operating rules.\par
+\chapter{Research and Evaluation Boundaries}
+The report distinguishes three evidence classes. First, published sources support general statements about handoffs, crowding, interoperability, authorization and software quality. Second, the original proposal reports questionnaire summaries from 25 medical students. Third, project records document source-code behavior and synthetic development checks. These classes answer different questions and should not be combined into a claim of clinical effectiveness.\par
+The questionnaire’s reported 90.9\% queue-delay response and 95.5\% interest in AI suggestions are reproduced as reported in the proposal. Raw response records, question wording and denominator details were not available for independent verification. The tablet preference is qualitative. The results are descriptive context only; they do not represent patients, all hospital staff or a statistically validated sample.\par
+Software acceptance checks show whether the tested code paths enforce specific rules under synthetic conditions. They do not establish that a triage urgency is clinically correct, that a doctor’s note is complete, that a patient will understand an instruction, or that the workflow is acceptable to a care team. Each of those questions requires a separate approved evaluation.\par
+The prototype’s known limitations include no AI implementation, no locally approved urgency or bed policy, no external FHIR interface, no formal accessibility study, no production load test and no measured operational outcomes. These limits define the boundary of the project’s conclusions and the work needed before any real-world use.\par
+\chapter{Completion and Readiness Checklist}
+The academic prototype is treated as completed in this report. Completion describes the implemented software and its synthetic acceptance work; it does not mean that the application is ready to guide live clinical care. This distinction keeps the project conclusion clear while preserving an accurate boundary around its evidence.\par
+Before a demonstration, confirm that the browser is configured for the development Appwrite project and that only synthetic records are present. Confirm that no API key or provider credential appears in the client bundle, sample environment files, logs or screenshots. Use separate synthetic accounts for patient, reception, nurse, doctor, laboratory, pharmacy, ward and administrative roles.\par
+Demonstrate a complete patient journey in a controlled environment. Show both scheduled and walk-in intake, the shared triage queue, manual nurse urgency confirmation, doctor note versioning, order placement, department task claim, laboratory verification, pharmacy outcome, linked admission, bed assignment, observation measurement and discharge preparation. Show the relevant denial case for an unrelated role and the safe retry case for a duplicated command.\par
+Retain the test output, software version, test date, role account and synthetic fixture identifiers needed to reproduce each acceptance check. Do not include passwords, API keys, patient-identifiable information or session tokens in the report. If test evidence changes, update the corresponding test limitation and final evaluation rather than silently replacing the stated result.\par
+Any move toward operational use requires a separate decision and approval process. The next responsible team would need to approve clinical workflows and local configuration, verify applicable privacy requirements, conduct usability and accessibility studies, complete security and performance reviews, establish operations and recovery procedures, train users, and monitor safety after deployment. A successful build alone does not satisfy these conditions.\par
+\end{document}

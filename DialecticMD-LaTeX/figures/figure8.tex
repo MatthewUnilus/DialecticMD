@@ -1,0 +1,9 @@
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\scriptsize, every node/.style={draw,rounded corners,align=left,text width=2.6cm,minimum height=0.8cm}, >=Latex]
+\node (patient) at (0,1.5) {Patient\\identity + contact}; \node (enc) at (3.4,1.5) {Encounter\\status + visit}; \node (task) at (6.8,2.5) {Department Task\\owner + state}; \node (order) at (6.8,1.0) {Order\\author + destination}; \node (assignment) at (3.4,-0.2) {Care Assignment\\user/team + scope}; \node (audit) at (6.8,-0.2) {Audit Event\\actor + action};
+\draw[->] (patient)--node[draw=none,above]{1:*}(enc); \draw[->] (enc)--node[draw=none,above]{1:*}(task); \draw[->] (enc)--node[draw=none,above]{1:*}(order); \draw[->] (enc)--node[draw=none,left]{1:*}(assignment); \draw[->] (order)--node[draw=none,right]{creates}(task); \draw[->] (enc)--(audit);
+\node[draw=none,text width=9cm,align=left] at (3.4,-1.15) {Simplified logical view; operational tables and field-level details are listed in Appendix A.};
+\end{tikzpicture}
+\caption{Simplified logical data model for core encounter workflow.}
+\end{figure}
