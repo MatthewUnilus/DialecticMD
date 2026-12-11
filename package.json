@@ -17,6 +17,8 @@
     "test:patient": "node --test functions/patient/test/*.test.js",
     "test:ai": "node --test functions/ai/test/*.test.js",
     "test:summary:browser": "node scripts/browser-consultation-summary-acceptance.mjs",
+    "test:care-scope:browser": "node scripts/browser-care-scope-acceptance.mjs",
+    "test:patient:publication:browser": "node scripts/browser-patient-publication-contract.mjs",
     "test:operations": "node --test functions/operations/test/*.test.js",
     "demo:preflight": "node scripts/demo-readiness.mjs",
     "preview": "vite preview"

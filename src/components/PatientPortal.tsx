@@ -271,10 +271,10 @@ export function PatientPortal() {
 
           <Card padding={5} elevation="low">
             <VStack gap={2} hAlign="stretch">
-              <Heading level={3}>Released discharge instructions</Heading>
-              <Text color="secondary">Only instructions approved for patient release appear here.</Text>
+              <Heading level={3}>Released patient information</Heading>
+              <Text color="secondary">Only information approved for patient release appears here.</Text>
               {publications.length === 0 ? (
-                <Text color="secondary">No released instructions yet.</Text>
+                <Text color="secondary">No released information yet.</Text>
               ) : publications.map((item) => (
                 <VStack key={item.id} gap={1} hAlign="stretch">
                   <HStack gap={2} vAlign="center">

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAppwrite } from '@appwrite.io/react'
 import { ExecutionMethod } from 'appwrite'
 import { Button } from '@astryxdesign/core/Button'
@@ -8,6 +8,7 @@ import { Heading, Text } from '@astryxdesign/core/Text'
 import { Table } from '@astryxdesign/core/Table'
 import { HStack, VStack } from '@astryxdesign/core/Layout'
 import { appwriteConfig } from '../lib/appwrite'
+import { beginPendingCommand, getCommandErrorStatus, getPendingCommand, normalizeCommandError, rejectPendingCommand, resolvePendingCommand } from '../lib/pending-commands'
 import { ConsultationSummaryReader } from './ConsultationSummaryReader'
 
 type PharmacyTask = {
@@ -51,60 +52,116 @@ export function PharmacyWorkspace() {
   const [error, setError] = useState('')
   const [feedback, setFeedback] = useState('')
   const [requestId, setRequestId] = useState('')
+  const detailEpoch = useRef(0)
+  const queueEpoch = useRef(0)
+  // Invalidating a view must not cancel or unlock a command already sent.
+  const commandPending = useRef(false)
+
+  // Queue refreshes and task selections have independent latest-wins scopes.
+  const invalidateRequests = useCallback(() => {
+    detailEpoch.current++
+    queueEpoch.current++
+  }, [])
+
+  const clearDetail = useCallback(() => {
+    detailEpoch.current++
+    setDetail(null)
+    setRecordedItems('')
+    setReason('')
+    setRequestId('')
+    setBusy('')
+    setFeedback('')
+  }, [])
 
   const execute = useCallback(async (
     path: string,
     method: ExecutionMethod,
     data?: Record<string, unknown>,
   ) => {
-    const result = await functions.createExecution({
-      functionId: appwriteConfig.intakeFunctionId,
-      xpath: path,
-      method,
-      body: data ? JSON.stringify(data) : '',
-    })
+    let result
+    try {
+      result = await functions.createExecution({
+        functionId: appwriteConfig.intakeFunctionId,
+        xpath: path,
+        method,
+        body: data ? JSON.stringify(data) : '',
+      })
+    } catch (cause) {
+      throw normalizeCommandError(cause, 'pharmacy_request_failed')
+    }
     const payload = result.responseBody ? JSON.parse(result.responseBody) as Record<string, unknown> : {}
     if (result.responseStatusCode < 200 || result.responseStatusCode >= 300) {
-      throw new Error(typeof payload.error === 'string' ? payload.error : 'pharmacy_request_failed')
+      throw Object.assign(new Error(typeof payload.error === 'string' ? payload.error : 'pharmacy_request_failed'), { status: result.responseStatusCode })
     }
     return payload
   }, [functions])
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (preserveDetail = false) => {
+    const generation = ++queueEpoch.current
+    if (!preserveDetail) clearDetail()
     setLoading(true)
     try {
       const [tasks, signal] = await Promise.all([
         execute('/pharmacy/queue', ExecutionMethod.GET) as Promise<{ queue?: PharmacyTask[] }>,
         execute('/signal', ExecutionMethod.GET) as Promise<{ signalId?: string }>,
       ])
+      if (generation !== queueEpoch.current) return
       setQueue(tasks.queue || [])
       setSignalId(signal.signalId || '')
       setError('')
     } catch {
+      if (generation !== queueEpoch.current) return
       setQueue([])
-      setDetail(null)
+      clearDetail()
       setError('The pharmacy queue is unavailable or your pharmacy role has ended. Refresh to try again.')
     } finally {
-      setLoading(false)
+      if (generation === queueEpoch.current) setLoading(false)
     }
-  }, [execute])
+  }, [execute, clearDetail])
 
-  const open = useCallback(async (taskId: string) => {
+  const open = useCallback(async (taskId: string, commandGeneration?: number) => {
+    if (commandGeneration === undefined) clearDetail()
+    const generation = commandGeneration ?? detailEpoch.current
+    if (generation !== detailEpoch.current) return
+    setDetail(null)
     try {
       const next = await execute(`/pharmacy/tasks/${taskId}`, ExecutionMethod.GET) as unknown as PharmacyDetail
+      if (generation !== detailEpoch.current) return
       setDetail(next)
       const latest = next.versions[0]
-      setRecordedItems(latest?.recordedItems || '')
-      setReason('')
-      setRequestId('')
+      const retry = getPendingCommand(`pharmacy:${taskId}:dispense`)
+      setRecordedItems(retry ? String(retry.payload.recordedItems || '') : latest?.recordedItems || '')
+      setReason(retry ? String(retry.payload.reason || '') : '')
+      setRequestId(retry?.requestId || '')
       setError('')
     } catch {
+      if (generation !== detailEpoch.current) return
       setDetail(null)
       setError('This task is no longer assigned to you. Pharmacy detail is unavailable.')
     }
-  }, [execute])
+  }, [execute, clearDetail])
 
-  useEffect(() => { void load() }, [load])
+  function clearDeniedCommand(cause: unknown) {
+    const status = getCommandErrorStatus(cause)
+    if ([401, 403].includes(status)) {
+      queueEpoch.current++
+      setQueue([])
+      setLoading(false)
+      clearDetail()
+    }
+  }
+
+  useEffect(() => {
+    void load()
+    const refresh = () => { void load() }
+    window.addEventListener('focus', refresh)
+    window.addEventListener('online', refresh)
+    return () => {
+      invalidateRequests()
+      window.removeEventListener('focus', refresh)
+      window.removeEventListener('online', refresh)
+    }
+  }, [load, invalidateRequests])
   useEffect(() => {
     if (!signalId) return
     const stop = client.subscribe(
@@ -115,6 +172,10 @@ export function PharmacyWorkspace() {
   }, [client, load, signalId])
 
   async function claim(task: PharmacyTask) {
+    if (commandPending.current) return
+    commandPending.current = true
+    clearDetail()
+    const generation = detailEpoch.current
     setBusy(task.taskId)
     setError('')
     setFeedback('')
@@ -122,45 +183,64 @@ export function PharmacyWorkspace() {
       await execute(`/pharmacy/tasks/${task.taskId}/claim`, ExecutionMethod.POST, {
         requestId: crypto.randomUUID(),
       })
-      await open(task.taskId)
+      if (generation !== detailEpoch.current) return
+      await open(task.taskId, generation)
+      if (generation !== detailEpoch.current) return
       setFeedback('Task claimed. The original medication request is now available in your assigned scope.')
-      await load()
+      await load(true)
     } catch (cause) {
+      if (generation !== detailEpoch.current) return
+      clearDeniedCommand(cause)
       setError(cause instanceof Error && cause.message === 'pharmacy_task_already_claimed'
         ? 'Another pharmacist claimed this task. Refresh the queue.'
         : 'The claim was not confirmed. Refresh before retrying.')
-      await load()
+      await load(true)
     } finally {
-      setBusy('')
+      commandPending.current = false
+      if (generation === detailEpoch.current) setBusy('')
     }
   }
 
   async function record(status: DispenseVersion['status']) {
-    if (!detail || busy) return
+    if (!detail || busy || commandPending.current) return
+    const generation = detailEpoch.current
     if (['partially_dispensed', 'unavailable'].includes(status) && !reason.trim()) return
-    const commandId = requestId || crypto.randomUUID()
+    const taskId = detail.taskId
+    const scope = `pharmacy:${taskId}:dispense`
+    const payload = { status, recordedItems: recordedItems.trim(), reason: reason.trim() }
+    let command
+    try { command = beginPendingCommand(scope, requestId || crypto.randomUUID(), payload) }
+    catch {
+      setError('An unconfirmed dispensing update must be retried unchanged before editing.')
+      return
+    }
+    commandPending.current = true
+    const commandId = command.requestId
     setRequestId(commandId)
     setBusy(status)
     setError('')
     setFeedback('')
     try {
-      await execute(`/pharmacy/tasks/${detail.taskId}/dispense`, ExecutionMethod.POST, {
-        requestId: commandId,
-        status,
-        recordedItems: recordedItems.trim(),
-        reason: reason.trim(),
-      })
+      await execute(`/pharmacy/tasks/${taskId}/dispense`, ExecutionMethod.POST, { ...command.payload, requestId: commandId })
+      resolvePendingCommand(scope, commandId)
+      if (generation !== detailEpoch.current) return
       setFeedback(status === 'accepted'
         ? 'Acceptance recorded. Record the final supply status when dispensing is complete.'
         : 'Dispensing status recorded. The treating team has been notified.')
-      await open(detail.taskId)
-      await load()
+      await open(taskId, generation)
+      if (generation !== detailEpoch.current) return
+      await load(true)
     } catch (cause) {
+      const failureStatus = getCommandErrorStatus(cause)
+      rejectPendingCommand(scope, commandId, failureStatus)
+      if (generation !== detailEpoch.current) return
+      clearDeniedCommand(cause)
       setError(cause instanceof Error && cause.message === 'request_id_conflict'
         ? 'This request ID was already used for different details. Refresh the task before continuing.'
         : 'The dispensing update was not confirmed. Retry unchanged or refresh to check the saved status.')
     } finally {
-      setBusy('')
+      commandPending.current = false
+      if (generation === detailEpoch.current) setBusy('')
     }
   }
 

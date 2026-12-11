@@ -231,7 +231,7 @@ try {
   if (selectedCase === 'all' || selectedCase === 'patient') {
     state.role = 'patient'; state.publications = []
     await page.goto(origin)
-    await page.getByText('No released instructions yet.', { exact: true }).waitFor()
+    await page.getByText('No released information yet.', { exact: true }).waitFor()
     await page.getByText('Synthetic care stage', { exact: true }).waitFor()
     await check('recipient signal refreshes released patient publications without remount loops', async () => {
       await page.locator('textarea').first().fill('Unsaved patient submission')
