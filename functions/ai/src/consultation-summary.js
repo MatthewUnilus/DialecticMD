@@ -163,48 +163,9 @@ export function createSummaryHandler(deps) {
     if (action !== 'request' && (!previous || previous.revision !== baseRevision || previous.status !== 'draft')) return fail(409, 'summary_revision_conflict')
     if (action !== 'request' && previous.source_fingerprint !== note.fingerprint) return fail(409, 'summary_source_stale')
 
-    let text = edited, runId = previous?.ai_run_id || '', providerResult
-    if (action === 'request') {
-      if (!deps.provider || (deps.providerAllowed && !deps.providerAllowed(encounterId, note))) return fail(503, 'summary_provider_not_configured')
-      runId = key('air_', [actorId, 'summary', requestId])
-      const reservationId = key('rcp_', [actorId, 'reserve_summary', requestId])
-      try {
-        await createRow('command_receipts', reservationId, { actor_user_id: actorId, command_name: 'reserve_consultation_summary',
-          idempotency_key: requestId, request_fingerprint: fingerprint, status: 'completed', resulting_resource_ids: runId })
-      } catch (cause) {
-        if (cause.status !== 409) throw cause
-        const marker = data(await getRow('command_receipts', reservationId))
-        if (marker?.request_fingerprint !== fingerprint) return fail(409, 'request_id_conflict')
-        const completed = await replay()
-        if (completed) return completed
-        const run = data(await getRow('ai_runs', runId))
-        if (run?.status === 'failed' && run.request_fingerprint === fingerprint && run.requester_user_id === actorId) return fail(502, 'summary_provider_failed')
-        return fail(409, 'summary_request_already_reserved')
-      }
-      try { providerResult = await deps.generate(note.sections) } catch { providerResult = null }
-      const afterProvider = await access(actorId, encounterId, true)
-      if (!afterProvider || afterProvider.assignmentId !== auth.assignmentId) return fail(403, 'active_care_required')
-      const afterSource = await source(afterProvider, encounterId)
-      if (afterSource?.fingerprint !== note.fingerprint) return fail(409, 'summary_source_stale')
-      text = extractSummary(providerResult, note.sections)
-      if (!text) {
-        const tx = await createTransaction()
-        try {
-          await createRow('ai_runs', runId, {
-            facility_id: auth.facilityId, encounter_id: encounterId, requester_user_id: actorId, kind: 'consultation_summary',
-            provider: deps.provider.provider, model: deps.provider.model, prompt_version: promptVersion,
-            input_record_versions: JSON.stringify({ noteId: note.id, revision: note.revision }), request_id: requestId,
-            request_fingerprint: fingerprint, status: 'failed', error_code: 'output_invalid', created_at: now(),
-          }, tx.$id)
-          await audit(actorId, 'consultation_summary_requested', encounterId, 'failure', 'output_invalid', requestId, tx.$id)
-          await commitTransaction(tx.$id)
-        } catch (cause) { await rollbackTransaction(tx.$id).catch(() => {}); throw cause }
-        return fail(502, 'summary_provider_failed')
-      }
-    } else if (action === 'sign') text = previous.summary_text
-
-    // Coordinate with intake's note writer across Function processes. A crash
-    // retains this private deterministic lock until an operator reconciles it.
+    // Serialize before reserving provider work: temporary source contention must
+    // not consume a request ID or send an unnecessary external provider call.
+    // Intake's note writer uses the same lock across Function processes.
     const lockId = 'sumlock_' + createHash('sha256').update(encounterId).digest('hex').slice(0, 24)
     try {
       await createRow('command_receipts', lockId, {
@@ -215,9 +176,51 @@ export function createSummaryHandler(deps) {
       if (cause.status !== 409) throw cause
       return await replay() || fail(409, 'consultation_source_busy')
     }
-    let tx, safeToRelease = false
+    // Until a transaction exists, no clinical writes could have been staged.
+    let tx, safeToRelease = true
     try {
+      let text = edited, runId = previous?.ai_run_id || '', providerResult
+      if (action === 'request') {
+        if (!deps.provider || (deps.providerAllowed && !deps.providerAllowed(encounterId, note))) return fail(503, 'summary_provider_not_configured')
+        runId = key('air_', [actorId, 'summary', requestId])
+        const reservationId = key('rcp_', [actorId, 'reserve_summary', requestId])
+        try {
+          await createRow('command_receipts', reservationId, { actor_user_id: actorId, command_name: 'reserve_consultation_summary',
+            idempotency_key: requestId, request_fingerprint: fingerprint, status: 'completed', resulting_resource_ids: runId })
+        } catch (cause) {
+          if (cause.status !== 409) throw cause
+          const marker = data(await getRow('command_receipts', reservationId))
+          if (marker?.request_fingerprint !== fingerprint) return fail(409, 'request_id_conflict')
+          const completed = await replay()
+          if (completed) return completed
+          const run = data(await getRow('ai_runs', runId))
+          if (run?.status === 'failed' && run.request_fingerprint === fingerprint && run.requester_user_id === actorId) return fail(502, 'summary_provider_failed')
+          return fail(409, 'summary_request_already_reserved')
+        }
+        try { providerResult = await deps.generate(note.sections) } catch { providerResult = null }
+        const afterProvider = await access(actorId, encounterId, true)
+        if (!afterProvider || afterProvider.assignmentId !== auth.assignmentId) return fail(403, 'active_care_required')
+        const afterSource = await source(afterProvider, encounterId)
+        if (afterSource?.fingerprint !== note.fingerprint) return fail(409, 'summary_source_stale')
+        text = extractSummary(providerResult, note.sections)
+        if (!text) {
+          const failedTx = await createTransaction()
+          try {
+            await createRow('ai_runs', runId, {
+              facility_id: auth.facilityId, encounter_id: encounterId, requester_user_id: actorId, kind: 'consultation_summary',
+              provider: deps.provider.provider, model: deps.provider.model, prompt_version: promptVersion,
+              input_record_versions: JSON.stringify({ noteId: note.id, revision: note.revision }), request_id: requestId,
+              request_fingerprint: fingerprint, status: 'failed', error_code: 'output_invalid', created_at: now(),
+            }, failedTx.$id)
+            await audit(actorId, 'consultation_summary_requested', encounterId, 'failure', 'output_invalid', requestId, failedTx.$id)
+            await commitTransaction(failedTx.$id)
+          } catch (cause) { await rollbackTransaction(failedTx.$id).catch(() => {}); throw cause }
+          return fail(502, 'summary_provider_failed')
+        }
+      } else if (action === 'sign') text = previous.summary_text
+
       tx = await createTransaction()
+      safeToRelease = false
       const freshAuth = await access(actorId, encounterId, true, tx.$id)
       if (!freshAuth) {
         await rollbackTransaction(tx.$id)
@@ -274,8 +277,22 @@ export function createSummaryHandler(deps) {
       await writeReceipt(receiptId, actorId, action, requestId, fingerprint, [summaryId, ...(publicationId ? [publicationId] : [])], tx.$id)
       await audit(actorId, 'consultation_summary_' + action, encounterId, 'success', promptVersion, requestId, tx.$id, 'consultation_summary', summaryId)
       if (publicationId) await audit(actorId, 'patient_publication_released', encounterId, 'success', 'doctor_signature', requestId, tx.$id, 'patient_publication', publicationId)
+      // Read current authorization outside the transaction snapshot after all
+      // awaited staging/audit work. A changed staff profile must fail closed.
+      const beforeCommit = await access(actorId, encounterId, true)
+      if (!beforeCommit || beforeCommit.assignmentId !== auth.assignmentId ||
+          beforeCommit.facilityId !== auth.facilityId || beforeCommit.encounter.patient_id !== auth.encounter.patient_id) {
+        await rollbackTransaction(tx.$id)
+        safeToRelease = true
+        return fail(403, 'active_care_required')
+      }
       await commitTransaction(tx.$id)
       safeToRelease = true
+      // A committed command remains durable, but no longer-authorized callers
+      // must not receive its clinical text. Exact retries use the stored receipt.
+      const afterCommit = await access(actorId, encounterId, true)
+      if (!afterCommit || afterCommit.assignmentId !== auth.assignmentId ||
+          afterCommit.facilityId !== auth.facilityId || afterCommit.encounter.patient_id !== auth.encounter.patient_id) return fail(403, 'active_care_required')
       return result(201, { summary: view({ $id: summaryId, data: summary }, note), publicationId, replayed: false })
     } catch (cause) {
       if (tx) {
