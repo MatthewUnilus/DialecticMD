@@ -118,6 +118,10 @@ export function PatientPortal() {
     }
   }, [execute])
 
+  // Only recipient events notify the portal; initial progress reads never do.
+  // Keep this stable so publication refreshes do not recreate subscriptions.
+  const handleRecipientSignal = useCallback(() => { void load() }, [load])
+
   useEffect(() => {
     const refresh = () => { void load() }
     const initial = window.setTimeout(refresh, 0)
@@ -225,7 +229,7 @@ export function PatientPortal() {
             </HStack>
           </Card>
 
-          {me?.link && <PatientProgress key={me.link.patientId} onAccessLost={handleProgressAccessLost} />}
+          {me?.link && <PatientProgress key={me.link.patientId} onAccessLost={handleProgressAccessLost} onSignal={handleRecipientSignal} />}
 
           <Card padding={5} elevation="low">
             <form onSubmit={(event) => void submit(event)}>

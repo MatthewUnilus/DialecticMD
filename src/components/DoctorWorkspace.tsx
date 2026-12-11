@@ -77,6 +77,7 @@ type ConsultationSummary = {
 function ConsultationSummaryCard({ encounterId, note, readOnly, signalId }: { encounterId: string; note: Note | null; readOnly: boolean; signalId: string }) {
   const { functions, client } = useAppwrite()
   const [summary, setSummary] = useState<ConsultationSummary | null>(null)
+  const [sourceNote, setSourceNote] = useState<Note | null>(null)
   const [text, setText] = useState('')
   const [reviewed, setReviewed] = useState(false)
   const [ready, setReady] = useState(false)
@@ -85,6 +86,10 @@ function ConsultationSummaryCard({ encounterId, note, readOnly, signalId }: { en
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const seq = useRef(0)
+  const summaryLoadSequence = useRef(0)
+  const pendingCommand = useRef<{ sequence: number; action: 'request' | 'edit' | 'sign'; sourceId: string; sourceRevision: number | undefined } | null>(null)
+  const [refreshing, setRefreshing] = useState(false)
+  const savedSnapshot = useRef('')
   const { requestId, complete } = useCommandRequest()
   const basePath = '/consultation-summary/' + encodeURIComponent(encounterId)
   const execute = useCallback(async (action = '', body?: Record<string, unknown>) => {
@@ -105,33 +110,76 @@ function ConsultationSummaryCard({ encounterId, note, readOnly, signalId }: { en
     }
   }, [functions, basePath])
   const load = useCallback(async () => {
-    const sequence = ++seq.current
-    setBusy('load')
+    const sequence = ++summaryLoadSequence.current
+    const epoch = seq.current
+    setRefreshing(true)
     setError('')
-    setSummary(null)
-    setText('')
     setReviewed(false)
-    setReady(false)
-    setCanWrite(false)
     try {
-      const result = await execute()
-      if (sequence !== seq.current) return
+      // Read the current authorized source separately; never overwrite unsaved
+      // text in the consultation editor merely to review a refreshed summary.
+      const [result, execution] = await Promise.all([
+        execute(),
+        functions.createExecution({
+          functionId: appwriteConfig.intakeFunctionId,
+          xpath: `/consultation/${encodeURIComponent(encounterId)}?requestId=${crypto.randomUUID()}`,
+          method: ExecutionMethod.GET,
+          body: '',
+        }),
+      ])
+      if (sequence !== summaryLoadSequence.current) return
+      if (execution.responseStatusCode < 200 || execution.responseStatusCode >= 300) throw new Error('source_unavailable')
+      const source = JSON.parse(execution.responseBody || '{}') as { encounterId: string; note: Note | null }
+      if (source.encounterId !== encounterId) throw new Error('source_mismatch')
+      // A refresh rechecks access during commands, but must not replace their
+      // pending state or discard their result merely because the timer fired.
+      if (pendingCommand.current) {
+        const pending = pendingCommand.current
+        // Regeneration may read the already-stale draft it is replacing, but
+        // every action must still use the exact source present at its start.
+        if (!result.canWrite || (pending.action !== 'request' && result.summary?.stale)
+          || source.note?.id !== pending.sourceId || source.note?.revision !== pending.sourceRevision) throw new Error('command_access_or_source_changed')
+        return
+      }
+      if (epoch !== seq.current) return
+      setSourceNote(source.note)
       setSummary(result.summary)
-      setText(result.summary?.summaryText || '')
+      const snapshot = JSON.stringify(result.summary)
+      const sourceChanged = result.summary && (result.summary.stale || source.note?.id !== result.summary.noteVersionId || source.note?.revision !== result.summary.noteRevision)
+      if (sourceChanged) setText('')
+      else if (snapshot !== savedSnapshot.current) setText(result.summary?.summaryText || '')
+      savedSnapshot.current = snapshot
       setReady(Boolean(result.sourceReady))
       setCanWrite(Boolean(result.canWrite))
       setProviderConfigured(Boolean(result.providerConfigured))
     } catch {
-      if (sequence === seq.current) setError('The summary is unavailable. Manual consultation notes remain available.')
+      if (sequence !== summaryLoadSequence.current) return
+      seq.current++ // Access/source invalidation dominates delayed commands.
+      savedSnapshot.current = ''
+      setSummary(null)
+      setSourceNote(null)
+      setText('')
+      setReady(false)
+      setCanWrite(false)
+      setError('The summary is unavailable. Manual consultation notes remain available.')
     } finally {
-      if (sequence === seq.current) setBusy('')
+      if (sequence === summaryLoadSequence.current) setRefreshing(false)
     }
-  }, [execute])
+  }, [execute, functions, encounterId])
   useEffect(() => {
     const timer = window.setTimeout(() => void load(), 0)
     const focus = () => void load()
+    const interval = window.setInterval(() => { if (navigator.onLine) void load() }, 60_000)
     window.addEventListener('focus', focus)
-    return () => { window.clearTimeout(timer); window.removeEventListener('focus', focus); seq.current++ }
+    window.addEventListener('online', focus)
+    return () => {
+      window.clearTimeout(timer)
+      window.clearInterval(interval)
+      window.removeEventListener('focus', focus)
+      window.removeEventListener('online', focus)
+      seq.current++
+      summaryLoadSequence.current++
+    }
   }, [load])
   useEffect(() => {
     if (!signalId) return
@@ -139,7 +187,9 @@ function ConsultationSummaryCard({ encounterId, note, readOnly, signalId }: { en
     return () => { void stop() }
   }, [client, load, signalId])
   async function command(action: 'request' | 'edit' | 'sign') {
+    if (pendingCommand.current || refreshing) return
     const sequence = ++seq.current
+    pendingCommand.current = { sequence, action, sourceId: sourceNote?.id || '', sourceRevision: sourceNote?.revision }
     const payload = action === 'request' ? {} : action === 'edit'
       ? { baseRevision: summary?.revision, summaryText: text }
       : { baseRevision: summary?.revision, reviewed: true }
@@ -150,23 +200,30 @@ function ConsultationSummaryCard({ encounterId, note, readOnly, signalId }: { en
       const result = await execute(action, { ...payload, requestId: id })
       complete(action, id)
       if (sequence !== seq.current) return
+      seq.current++ // A pre-commit read cannot overwrite this committed revision.
       setSummary(result.summary)
+      savedSnapshot.current = JSON.stringify(result.summary)
       setText(result.summary?.summaryText || '')
       setReviewed(false)
     } catch {
       if (sequence !== seq.current) return
+      savedSnapshot.current = ''
       setSummary(null)
+      setSourceNote(null)
       setText('')
       setReady(false)
       setCanWrite(false)
       setReviewed(false)
       setError('Summary action could not be confirmed. Refresh before retrying. No unsigned text is released.')
     } finally {
-      if (sequence === seq.current) setBusy('')
+      if (pendingCommand.current?.sequence === sequence) {
+        pendingCommand.current = null
+        setBusy('')
+      }
     }
   }
-  const stale = summary?.stale || (summary && note?.id !== summary.noteVersionId)
-  const locked = readOnly || !canWrite || Boolean(busy) || summary?.status === 'signed'
+  const stale = summary?.stale || (summary && (sourceNote?.id !== summary.noteVersionId || sourceNote?.revision !== summary.noteRevision))
+  const locked = readOnly || !canWrite || refreshing || Boolean(busy) || summary?.status === 'signed'
   const changed = text.trim() !== summary?.summaryText
   return (
     <Card padding={5} elevation="low">
@@ -175,13 +232,21 @@ function ConsultationSummaryCard({ encounterId, note, readOnly, signalId }: { en
         <Text color="secondary">AI selects existing note sections. Review all source content before editing and releasing a patient-facing summary.</Text>
         {summary && <Text weight="semibold">{summary.status === 'signed' ? 'Signed and released' : 'Draft · clinician review required'} · v{summary.revision}</Text>}
         {summary && <Text color="secondary">Source consultation note v{summary.noteRevision}{stale ? ' · Source changed; draft is stale.' : ''}</Text>}
+        {sourceNote && <VStack gap={1} hAlign="stretch">
+          <Heading level={3}>Review source consultation note · v{sourceNote.revision}</Heading>
+          <Text color="secondary">This saved source, not unsaved text in the note editor, is used for summary review.</Text>
+          <Text>Complaint: {sourceNote.complaint}</Text>
+          <Text>Findings: {sourceNote.findings}</Text>
+          <Text>Assessment: {sourceNote.assessment}</Text>
+          <Text>Plan: {sourceNote.plan}</Text>
+        </VStack>}
         {error && <Text role="alert">{error}</Text>}
         {!summary && !providerConfigured && <Text color="secondary">Summary provider is unavailable for this source. Development provider requests are restricted to verified synthetic fixtures. Manual note entry is available.</Text>}
         {!ready && !error && <Text color="secondary">Sign the consultation note before requesting a summary.</Text>}
         {summary && <TextArea label="Patient-facing summary" value={text} onChange={(value) => { setText(value); setReviewed(false) }}
           isDisabled={locked || Boolean(stale)} rows={6} maxLength={8000} width="100%" />}
         <HStack gap={2} vAlign="center" wrap="wrap">
-          <Button label="Refresh summary" size="sm" variant="secondary" isLoading={busy === 'load'} isDisabled={Boolean(busy)} onClick={() => void load()} />
+          <Button label="Refresh summary" size="sm" variant="secondary" isLoading={refreshing} isDisabled={refreshing || Boolean(busy)} onClick={() => void load()} />
           <Button label="Request AI draft" size="sm" variant="secondary" isLoading={busy === 'request'}
             isDisabled={locked || !ready || !providerConfigured} onClick={() => void command('request')} />
           {summary?.status === 'draft' && <Button label="Save summary edit" size="sm" variant="secondary" isLoading={busy === 'edit'}
