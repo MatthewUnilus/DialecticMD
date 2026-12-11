@@ -1,5 +1,5 @@
 {
-  "purpose": "Slice 21 schema manifest; applied to the private synthetic development project and all columns/indexes verified available on 9 December 2026. Hosted workflow acceptance remains pending.",
+  "purpose": "Slice 21 schema manifest; applied to the private synthetic development project and revalidated on 11 December 2026. Authenticated hosted acceptance passed for the exact synthetic fixture; this is not clinical approval.",
   "databaseId": "dialecticmd",
   "tableId": "consultation_summaries",
   "rowSecurity": true,

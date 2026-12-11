@@ -4,6 +4,7 @@ import type { FormEvent } from 'react'
 import { useAppwrite, useAuth } from '@appwrite.io/react'
 import { ExecutionMethod } from 'appwrite'
 import { appwriteConfig } from './lib/appwrite'
+import { clearPendingCommands } from './lib/pending-commands'
 import { Button } from '@astryxdesign/core/Button'
 import { Card } from '@astryxdesign/core/Card'
 import { Icon } from '@astryxdesign/core/Icon'
@@ -168,6 +169,7 @@ export default function App() {
   }
 
   function handleSignOut() {
+    clearPendingCommands()
     setName('')
     setEmail('')
     setPassword('')

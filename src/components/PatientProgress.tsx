@@ -18,7 +18,7 @@ type Progress = {
   hasActiveEncounter: boolean
 }
 
-export function PatientProgress({ onAccessLost }: { onAccessLost: () => void }) {
+export function PatientProgress({ onAccessLost, onSignal }: { onAccessLost: () => void; onSignal?: () => void }) {
   const { client, functions } = useAppwrite()
   const [progress, setProgress] = useState<Progress | null>(null)
   const [signalId, setSignalId] = useState('')
@@ -92,9 +92,9 @@ export function PatientProgress({ onAccessLost }: { onAccessLost: () => void }) 
   useEffect(() => {
     if (!signalId) return
     const channel = `databases.${appwriteConfig.databaseId}.tables.user_signals.rows.${signalId}`
-    const stop = client.subscribe(channel, () => { void load() })
+    const stop = client.subscribe(channel, () => { void load(); onSignal?.() })
     return () => { stop() }
-  }, [client, load, signalId])
+  }, [client, load, signalId, onSignal])
 
   useEffect(() => {
     const refresh = () => { setClockNow(Date.now()); void load() }

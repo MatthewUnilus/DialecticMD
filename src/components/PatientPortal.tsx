@@ -118,6 +118,10 @@ export function PatientPortal() {
     }
   }, [execute])
 
+  // Only recipient events notify the portal; initial progress reads never do.
+  // Keep this stable so publication refreshes do not recreate subscriptions.
+  const handleRecipientSignal = useCallback(() => { void load() }, [load])
+
   useEffect(() => {
     const refresh = () => { void load() }
     const initial = window.setTimeout(refresh, 0)
@@ -225,7 +229,7 @@ export function PatientPortal() {
             </HStack>
           </Card>
 
-          {me?.link && <PatientProgress key={me.link.patientId} onAccessLost={handleProgressAccessLost} />}
+          {me?.link && <PatientProgress key={me.link.patientId} onAccessLost={handleProgressAccessLost} onSignal={handleRecipientSignal} />}
 
           <Card padding={5} elevation="low">
             <form onSubmit={(event) => void submit(event)}>
@@ -267,10 +271,10 @@ export function PatientPortal() {
 
           <Card padding={5} elevation="low">
             <VStack gap={2} hAlign="stretch">
-              <Heading level={3}>Released discharge instructions</Heading>
-              <Text color="secondary">Only instructions approved for patient release appear here.</Text>
+              <Heading level={3}>Released patient information</Heading>
+              <Text color="secondary">Only information approved for patient release appears here.</Text>
               {publications.length === 0 ? (
-                <Text color="secondary">No released instructions yet.</Text>
+                <Text color="secondary">No released information yet.</Text>
               ) : publications.map((item) => (
                 <VStack key={item.id} gap={1} hAlign="stretch">
                   <HStack gap={2} vAlign="center">

@@ -189,6 +189,102 @@ test('read detects a source revision change during its audit rather than returni
   assert.equal(read.body.summary.stale, true)
 })
 
+test('transaction creation failure releases the source lock so signing can retry', async () => {
+  const app = fixture()
+  assert.equal((await app.call('doctor', 'request', { requestId: 'request' })).status, 201)
+  const createTransaction = app.deps.createTransaction
+  app.deps.createTransaction = async () => { throw Object.assign(new Error('transaction unavailable'), { status: 503 }) }
+  const handler = createSummaryHandler(app.deps)
+  const sign = { requestId: 'sign', baseRevision: 1, reviewed: true }
+  await assert.rejects(handler({ actorId: 'doctor', encounterId: 'enc', action: 'sign', body: sign }), /transaction unavailable/)
+  assert.equal(app.tables.command_receipts.filter((record) => record.data.command_name === 'consultation_source_lock').length, 0)
+  app.deps.createTransaction = createTransaction
+  assert.equal((await app.call('doctor', 'sign', sign)).status, 201)
+  assert.equal(app.tables.patient_publications.length, 1)
+})
+
+test('sign rechecks current care after auditing and rolls back a revoked doctor', async () => {
+  const app = fixture()
+  assert.equal((await app.call('doctor', 'request', { requestId: 'request' })).status, 201)
+  app.deps.audit = async (_actor, action) => {
+    if (action === 'consultation_summary_sign') app.tables.staff_profiles[0].data.active = false
+  }
+  const sign = { requestId: 'sign', baseRevision: 1, reviewed: true }
+  const response = await createSummaryHandler(app.deps)({ actorId: 'doctor', encounterId: 'enc', action: 'sign', body: sign })
+  assert.equal(response.status, 403)
+  assert.equal(response.body.summary, undefined)
+  assert.equal(app.tables.patient_publications.length, 0)
+  assert.equal(app.tables.consultation_summaries.length, 1)
+  assert.equal(app.tables.command_receipts.some((record) => record.data.command_name === 'consultation_summary_sign'), false)
+})
+
+test('revocation immediately after commit withholds clinical response and preserves exactly-once signing', async () => {
+  const app = fixture()
+  assert.equal((await app.call('doctor', 'request', { requestId: 'request' })).status, 201)
+  const commit = app.deps.commitTransaction
+  app.deps.commitTransaction = async (id) => {
+    await commit(id)
+    app.tables.staff_profiles[0].data.active = false
+  }
+  const sign = { requestId: 'sign', baseRevision: 1, reviewed: true }
+  const response = await createSummaryHandler(app.deps)({ actorId: 'doctor', encounterId: 'enc', action: 'sign', body: sign })
+  assert.equal(response.status, 403)
+  assert.equal(response.body.summary, undefined)
+  assert.equal(app.tables.patient_publications.length, 1)
+  assert.equal(app.tables.consultation_summaries.filter((record) => record.data.status === 'signed').length, 1)
+  app.tables.staff_profiles[0].data.active = true
+  assert.equal((await app.call('doctor', 'sign', sign)).status, 200)
+  assert.equal(app.tables.patient_publications.length, 1)
+})
+
+test('temporary source lock contention does not consume the provider request ID', async () => {
+  const app = fixture()
+  const createRow = app.deps.createRow
+  let contend = true
+  app.deps.createRow = async (table, id, payload, ...rest) => {
+    if (payload.command_name === 'consultation_source_lock' && contend) {
+      contend = false
+      throw Object.assign(new Error('source busy'), { status: 409 })
+    }
+    return createRow(table, id, payload, ...rest)
+  }
+  const handler = createSummaryHandler(app.deps)
+  const request = { actorId: 'doctor', encounterId: 'enc', action: 'request', body: { requestId: 'request' } }
+  assert.equal((await handler(request)).body.error, 'consultation_source_busy')
+  assert.equal(app.providerCalls(), 0)
+  assert.equal(app.tables.command_receipts.some((record) => record.data.command_name === 'reserve_consultation_summary'), false)
+  assert.equal((await handler(request)).status, 201)
+  assert.equal((await handler(request)).status, 200)
+  assert.equal(app.providerCalls(), 1)
+  assert.equal(app.tables.consultation_summaries.length, 1)
+})
+
+test('uncertain rollback retains the source lock and prevents competing publication', async () => {
+  const app = fixture()
+  assert.equal((await app.call('doctor', 'request', { requestId: 'request' })).status, 201)
+  app.failPublicationAudit()
+  app.deps.rollbackTransaction = async () => { throw new Error('rollback outcome unknown') }
+  const handler = createSummaryHandler(app.deps)
+  const sign = { actorId: 'doctor', encounterId: 'enc', action: 'sign', body: { requestId: 'sign', baseRevision: 1, reviewed: true } }
+  await assert.rejects(handler(sign), /synthetic audit failure/)
+  assert.equal(app.tables.command_receipts.filter((record) => record.data.command_name === 'consultation_source_lock').length, 1)
+  assert.equal((await handler({ ...sign, body: { ...sign.body, requestId: 'competing-sign' } })).body.error, 'consultation_source_busy')
+  assert.equal(app.tables.patient_publications.length, 0)
+})
+
+test('provider failure releases source lock but preserves the exactly-once provider reservation', async () => {
+  const app = fixture()
+  const generate = app.deps.generate
+  app.deps.generate = async () => { await generate(); return { sections: ['fabricated'] } }
+  const request = { requestId: 'request' }
+  assert.equal((await app.call('doctor', 'request', request)).status, 502)
+  assert.equal(app.tables.command_receipts.filter((record) => record.data.command_name === 'consultation_source_lock').length, 0)
+  assert.equal(app.tables.command_receipts.filter((record) => record.data.command_name === 'reserve_consultation_summary').length, 1)
+  assert.equal((await app.call('doctor', 'request', request)).status, 502)
+  assert.equal(app.providerCalls(), 1)
+  assert.equal(app.tables.consultation_summaries.length, 0)
+})
+
 test('signed receipt replay rejects mismatched patient publication lineage', async () => {
   const app = fixture()
   assert.equal((await app.call('doctor', 'request', { requestId: 'request' })).status, 201)

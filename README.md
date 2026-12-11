@@ -12,6 +12,8 @@ The current local configuration uses project `6b12ecac002e36749ae7`, endpoint `h
 
 Use `npm test` for all local Function and frontend helper tests (Node 24), `npm run build` to type-check and build production assets, and `npm run lint` for static checks. Tests use synthetic mocked Appwrite/provider responses; they do not replace authenticated hosted acceptance.
 
+The current local Slice 21 hardening includes doctor-reviewed consultation summaries and credential-free browser contracts. Run `npx playwright install chromium` once, then `npm run test:summary:browser`, `npm run test:care-scope:browser` and `npm run test:patient:publication:browser`; Linux hosts may need Chromium system dependencies installed through the approved package workflow. These suites use synthetic intercepted transport and dummy public settings, not hosted Appwrite or a real AI provider. Authenticated synthetic hosted acceptance also passed for the exact development fixture; [Slice 21 acceptance and recovery](docs/slice21-acceptance.md) records that evidence and limitations. This is not clinical approval or approval for production/real-patient use.
+
 ## Appwrite setup
 
 `src/lib/appwrite.ts` validates the public configuration. `src/main.tsx` mounts one `AppwriteProvider`, which supplies the Web SDK client and shared query cache, plus the selected Astryx theme. `src/App.tsx` uses `useAuth` for sign-in, patient sign-up and sign-out.

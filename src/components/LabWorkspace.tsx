@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAppwrite } from '@appwrite.io/react'
 import { ExecutionMethod } from 'appwrite'
 import { Button } from '@astryxdesign/core/Button'
@@ -8,6 +8,7 @@ import { Heading, Text } from '@astryxdesign/core/Text'
 import { Table } from '@astryxdesign/core/Table'
 import { HStack, VStack } from '@astryxdesign/core/Layout'
 import { appwriteConfig } from '../lib/appwrite'
+import { beginPendingCommand, getCommandErrorStatus, getPendingCommand, normalizeCommandError, rejectPendingCommand, resolvePendingCommand } from '../lib/pending-commands'
 import { ConsultationSummaryReader } from './ConsultationSummaryReader'
 
 type LabTask = {
@@ -59,67 +60,131 @@ export function LabWorkspace() {
   const [correctionReason, setCorrectionReason] = useState('')
   const [draftRequestId, setDraftRequestId] = useState('')
   const [verifyRequestId, setVerifyRequestId] = useState('')
+  const detailEpoch = useRef(0)
+  const queueEpoch = useRef(0)
+  // Invalidating a view must not cancel or unlock a command already sent.
+  const commandPending = useRef(false)
+
+  // Queue refreshes and task selections have independent latest-wins scopes.
+  const invalidateRequests = useCallback(() => {
+    detailEpoch.current++
+    queueEpoch.current++
+  }, [])
+
+  const clearDetail = useCallback(() => {
+    detailEpoch.current++
+    setDetail(null)
+    setVersions([])
+    setCanVerify(false)
+    setReason('')
+    setSpecimenReference('')
+    setResultText('')
+    setMeasurements('')
+    setCorrectionReason('')
+    setDraftRequestId('')
+    setVerifyRequestId('')
+    setBusy('')
+    setFeedback('')
+  }, [])
 
   const execute = useCallback(async (path: string, method: ExecutionMethod, data?: Record<string, unknown>) => {
-    const result = await functions.createExecution({
-      functionId: appwriteConfig.intakeFunctionId,
-      xpath: path,
-      method,
-      body: data ? JSON.stringify(data) : '',
-    })
+    let result
+    try {
+      result = await functions.createExecution({
+        functionId: appwriteConfig.intakeFunctionId,
+        xpath: path,
+        method,
+        body: data ? JSON.stringify(data) : '',
+      })
+    } catch (cause) {
+      throw normalizeCommandError(cause, 'lab_request_failed')
+    }
     const payload = result.responseBody ? JSON.parse(result.responseBody) as Record<string, unknown> : {}
     if (result.responseStatusCode < 200 || result.responseStatusCode >= 300) {
-      throw new Error(typeof payload.error === 'string' ? payload.error : 'lab_request_failed')
+      throw Object.assign(new Error(typeof payload.error === 'string' ? payload.error : 'lab_request_failed'), { status: result.responseStatusCode })
     }
     return payload
   }, [functions])
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (preserveDetail = false) => {
+    const generation = ++queueEpoch.current
+    if (!preserveDetail) clearDetail()
     setLoading(true)
     try {
       const [tasks, signal] = await Promise.all([
         execute('/lab/queue', ExecutionMethod.GET) as Promise<{ queue?: LabTask[] }>,
         execute('/signal', ExecutionMethod.GET) as Promise<{ signalId?: string }>,
       ])
+      if (generation !== queueEpoch.current) return
       setQueue(tasks.queue || [])
       setSignalId(signal.signalId || '')
       setError('')
     } catch {
+      if (generation !== queueEpoch.current) return
       setQueue([])
-      setDetail(null)
+      clearDetail()
       setError('The lab queue is unavailable or your lab role has ended. Refresh to try again.')
     } finally {
-      setLoading(false)
+      if (generation === queueEpoch.current) setLoading(false)
     }
-  }, [execute])
+  }, [execute, clearDetail])
 
-  const open = useCallback(async (taskId: string) => {
+  const open = useCallback(async (taskId: string, commandGeneration?: number) => {
+    if (commandGeneration === undefined) clearDetail()
+    const generation = commandGeneration ?? detailEpoch.current
+    if (generation !== detailEpoch.current) return
+    setDetail(null)
     try {
       const next = await execute(`/lab/tasks/${taskId}`, ExecutionMethod.GET) as unknown as LabDetail
+      if (generation !== detailEpoch.current) return
       const result = await execute(`/lab/tasks/${taskId}/results`, ExecutionMethod.GET) as {
         versions?: ResultVersion[]; canVerify?: boolean
       }
+      if (generation !== detailEpoch.current) return
       setDetail(next)
       setReason(next.blockedReason || '')
       const rows = result.versions || []
       setVersions(rows)
       setCanVerify(Boolean(result.canVerify))
       const latest = rows[0]
-      setSpecimenReference(latest?.specimenReference || '')
-      setResultText(latest?.resultText || '')
-      setMeasurements(latest?.measurements || '')
-      setCorrectionReason(latest?.status === 'draft' ? latest.correctionReason || '' : '')
-      setDraftRequestId('')
-      setVerifyRequestId('')
+      const draftRetry = getPendingCommand(`lab:${taskId}:draft`)
+      const verifyRetry = getPendingCommand(`lab:${taskId}:verify`)
+      setSpecimenReference(draftRetry ? String(draftRetry.payload.specimenReference || '') : latest?.specimenReference || '')
+      setResultText(draftRetry ? String(draftRetry.payload.resultText || '') : latest?.resultText || '')
+      setMeasurements(draftRetry ? String(draftRetry.payload.measurements || '') : latest?.measurements || '')
+      setCorrectionReason(draftRetry ? String(draftRetry.payload.correctionReason || '') : latest?.status === 'draft' ? latest.correctionReason || '' : '')
+      setDraftRequestId(draftRetry?.requestId || '')
+      setVerifyRequestId(verifyRetry?.requestId || '')
       setError('')
     } catch {
+      if (generation !== detailEpoch.current) return
       setDetail(null)
       setVersions([])
       setError('This task is no longer assigned to you. The order detail is unavailable.')
     }
-  }, [execute])
+  }, [execute, clearDetail])
 
-  useEffect(() => { void load() }, [load])
+  function clearDeniedCommand(cause: unknown) {
+    const status = getCommandErrorStatus(cause)
+    if ([401, 403].includes(status)) {
+      queueEpoch.current++
+      setQueue([])
+      setLoading(false)
+      clearDetail()
+    }
+  }
+
+  useEffect(() => {
+    void load()
+    const refresh = () => { void load() }
+    window.addEventListener('focus', refresh)
+    window.addEventListener('online', refresh)
+    return () => {
+      invalidateRequests()
+      window.removeEventListener('focus', refresh)
+      window.removeEventListener('online', refresh)
+    }
+  }, [load, invalidateRequests])
   useEffect(() => {
     if (!signalId) return
     const stop = client.subscribe(
@@ -130,26 +195,37 @@ export function LabWorkspace() {
   }, [client, load, signalId])
 
   async function claim(task: LabTask) {
+    if (commandPending.current) return
+    commandPending.current = true
+    clearDetail()
+    const generation = detailEpoch.current
     setBusy(task.taskId)
     setError('')
     setFeedback('')
     try {
       await execute(`/lab/tasks/${task.taskId}/claim`, ExecutionMethod.POST, { requestId: crypto.randomUUID() })
-      await open(task.taskId)
+      if (generation !== detailEpoch.current) return
+      await open(task.taskId, generation)
+      if (generation !== detailEpoch.current) return
       setFeedback('Task claimed. The lab request is now available in your assigned scope.')
-      await load()
+      await load(true)
     } catch (cause) {
+      if (generation !== detailEpoch.current) return
+      clearDeniedCommand(cause)
       setError(cause instanceof Error && cause.message === 'lab_task_already_claimed'
         ? 'Another lab worker claimed this task. Refresh the queue.'
         : 'The claim was not committed. Refresh and try again.')
-      await load()
+      await load(true)
     } finally {
-      setBusy('')
+      commandPending.current = false
+      if (generation === detailEpoch.current) setBusy('')
     }
   }
 
   async function block() {
-    if (!detail || !reason.trim() || busy) return
+    if (!detail || !reason.trim() || busy || commandPending.current) return
+    commandPending.current = true
+    const generation = detailEpoch.current
     setBusy('block')
     setError('')
     setFeedback('')
@@ -158,58 +234,94 @@ export function LabWorkspace() {
         requestId: crypto.randomUUID(),
         reason: reason.trim(),
       })
+      if (generation !== detailEpoch.current) return
       setFeedback('Blocked for clarification. The ordering doctor has been notified in the workspace.')
-      await open(detail.taskId)
-      await load()
-    } catch {
+      await open(detail.taskId, generation)
+      if (generation !== detailEpoch.current) return
+      await load(true)
+    } catch (cause) {
+      if (generation !== detailEpoch.current) return
+      clearDeniedCommand(cause)
       setError('The clarification request was not saved. Refresh and try again.')
     } finally {
-      setBusy('')
+      commandPending.current = false
+      if (generation === detailEpoch.current) setBusy('')
     }
   }
 
   async function saveDraft() {
-    if (!detail || !resultText.trim() || busy || detail.status !== 'claimed') return
-    const requestId = draftRequestId || crypto.randomUUID()
+    if (!detail || !resultText.trim() || busy || commandPending.current || detail.status !== 'claimed') return
+    const generation = detailEpoch.current
+    const scope = `lab:${detail.taskId}:draft`
+    const payload = {
+      baseRevision: (getPendingCommand(scope)?.payload.baseRevision as number | undefined) ?? (versions[0]?.revision || 0),
+      specimenReference: specimenReference.trim(),
+      resultText: resultText.trim(), measurements: measurements.trim(),
+      correctionReason: correctionReason.trim(),
+    }
+    let command
+    try { command = beginPendingCommand(scope, draftRequestId || crypto.randomUUID(), payload) }
+    catch {
+      setError('An unconfirmed draft must be retried unchanged before editing.')
+      return
+    }
+    const requestId = command.requestId
+    commandPending.current = true
     setDraftRequestId(requestId)
     setBusy('draft')
     setError('')
     try {
-      await execute(`/lab/tasks/${detail.taskId}/results/draft`, ExecutionMethod.POST, {
-        requestId, baseRevision: versions[0]?.revision || 0,
-        specimenReference: specimenReference.trim(),
-        resultText: resultText.trim(), measurements: measurements.trim(),
-        correctionReason: correctionReason.trim(),
-      })
+      await execute(`/lab/tasks/${detail.taskId}/results/draft`, ExecutionMethod.POST, { ...command.payload, requestId })
+      resolvePendingCommand(scope, requestId)
+      if (generation !== detailEpoch.current) return
       setFeedback('Draft saved in lab scope. It is not a final result.')
-      await open(detail.taskId)
+      await open(detail.taskId, generation)
     } catch (cause) {
+      const status = getCommandErrorStatus(cause)
+      rejectPendingCommand(scope, requestId, status)
+      if (generation !== detailEpoch.current) return
+      clearDeniedCommand(cause)
       setError(cause instanceof Error && cause.message === 'lab_result_revision_conflict'
         ? 'A newer result version exists. Refresh before editing.'
         : 'Draft could not be confirmed. Retry unchanged or refresh before editing.')
     } finally {
-      setBusy('')
+      commandPending.current = false
+      if (generation === detailEpoch.current) setBusy('')
     }
   }
 
   async function verify() {
-    if (!detail || !canVerify || versions[0]?.status !== 'draft' || busy) return
-    const requestId = verifyRequestId || crypto.randomUUID()
+    if (!detail || !canVerify || versions[0]?.status !== 'draft' || busy || commandPending.current) return
+    const generation = detailEpoch.current
+    const scope = `lab:${detail.taskId}:verify`
+    let command
+    try { command = beginPendingCommand(scope, verifyRequestId || crypto.randomUUID(), { baseRevision: versions[0].revision }) }
+    catch {
+      setError('An unconfirmed verification must be retried unchanged before continuing.')
+      return
+    }
+    const requestId = command.requestId
+    commandPending.current = true
     setVerifyRequestId(requestId)
     setBusy('verify')
     setError('')
     try {
-      await execute(`/lab/tasks/${detail.taskId}/results/verify`, ExecutionMethod.POST, {
-        requestId, baseRevision: versions[0].revision,
-      })
+      await execute(`/lab/tasks/${detail.taskId}/results/verify`, ExecutionMethod.POST, { ...command.payload, requestId })
+      resolvePendingCommand(scope, requestId)
+      if (generation !== detailEpoch.current) return
       setFeedback('Final version verified. New review work is assigned to the treating doctor.')
-      await open(detail.taskId)
+      await open(detail.taskId, generation)
     } catch (cause) {
+      const status = getCommandErrorStatus(cause)
+      rejectPendingCommand(scope, requestId, status)
+      if (generation !== detailEpoch.current) return
+      clearDeniedCommand(cause)
       setError(cause instanceof Error && cause.message === 'lab_result_revision_conflict'
         ? 'A newer result version exists. Refresh before verifying.'
         : 'Verification was not confirmed. Retry with the same version or refresh.')
     } finally {
-      setBusy('')
+      commandPending.current = false
+      if (generation === detailEpoch.current) setBusy('')
     }
   }
 

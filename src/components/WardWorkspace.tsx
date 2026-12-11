@@ -11,6 +11,7 @@ import { HStack, VStack } from '@astryxdesign/core/Layout'
 import { Selector } from '@astryxdesign/core/Selector'
 import { TextInput } from '@astryxdesign/core/TextInput'
 import { appwriteConfig } from '../lib/appwrite'
+import { beginPendingCommand, getCommandErrorStatus, getPendingCommand, normalizeCommandError, rejectPendingCommand, resolvePendingCommand } from '../lib/pending-commands'
 import { useCommandRequest } from '../lib/command-request'
 import { wardObservationFailure } from '../lib/ward-observation'
 import { EncounterActivity } from './OperationsWorkspace'
@@ -110,12 +111,44 @@ export function WardWorkspace() {
   const { requestId: observationRequestId, complete: completeObservationRequest } = useCommandRequest()
   const claimRequests = useRef<Record<string, string>>({})
   const releaseRequests = useRef<Record<string, string>>({})
+  const detailEpoch = useRef(0)
+  const queueEpoch = useRef(0)
+  // Invalidating a view must not cancel or unlock a command already sent.
+  const commandPending = useRef(false)
+
+  // Queue refreshes and task selections have independent latest-wins scopes.
+  const invalidateRequests = useCallback(() => {
+    detailEpoch.current++
+    queueEpoch.current++
+  }, [])
+
+  const clearDetail = useCallback(() => {
+    detailEpoch.current++
+    setDetail(null)
+    setObservationPlan(null)
+    setObservations([])
+    setDischargePreparation(null)
+    setDischargeChecklist({ identity_verified: false, medication_reconciliation: false, patient_instructions_prepared: false, bed_handover_noted: false })
+    setMeasurementType('')
+    setMeasurementValue('')
+    setMeasurementNote('')
+    setAmendmentTarget('')
+    setSelectedBedId('')
+    setMoveReason('')
+    dischargeChecklistRequestId.current = ''
+    setBusyTask('')
+  }, [])
 
   const execute = useCallback(async (path: string, method: ExecutionMethod, body?: object) => {
-    const result = await functions.createExecution({
-      functionId: appwriteConfig.intakeFunctionId, xpath: path, method,
-      body: body ? JSON.stringify(body) : '',
-    })
+    let result
+    try {
+      result = await functions.createExecution({
+        functionId: appwriteConfig.intakeFunctionId, xpath: path, method,
+        body: body ? JSON.stringify(body) : '',
+      })
+    } catch (cause) {
+      throw normalizeCommandError(cause, 'ward_request_failed')
+    }
     let payload
     try { payload = JSON.parse(result.responseBody) } catch { payload = {} }
     if (result.responseStatusCode < 200 || result.responseStatusCode >= 300) {
@@ -126,8 +159,24 @@ export function WardWorkspace() {
     return payload
   }, [functions])
 
+  function clearDeniedCommand(cause: unknown) {
+    const status = getCommandErrorStatus(cause)
+    if ([401, 403].includes(status)) {
+      queueEpoch.current++
+      setQueue([])
+      setBeds([])
+      setIsLoading(false)
+      clearDetail()
+    }
+  }
+
   async function openTask(task: WardTask) {
-    dischargeChecklistRequestId.current = ''
+    if (task.status === 'queued') {
+      if (commandPending.current) return
+      commandPending.current = true
+    }
+    clearDetail()
+    const generation = detailEpoch.current
     setBusyTask(task.taskId)
     setError('')
     try {
@@ -135,13 +184,17 @@ export function WardWorkspace() {
         const requestId = claimRequests.current[task.taskId] || crypto.randomUUID()
         claimRequests.current[task.taskId] = requestId
         await execute(`/ward/tasks/${task.taskId}/claim`, ExecutionMethod.POST, { requestId })
+        if (generation !== detailEpoch.current) return
         delete claimRequests.current[task.taskId]
       }
       const next = await execute(`/ward/tasks/${task.taskId}`, ExecutionMethod.GET) as WardDetail
+      if (generation !== detailEpoch.current) return
       const observationResult = await execute(`/ward/tasks/${task.taskId}/observations`,
         ExecutionMethod.GET) as { plan?: ObservationPlan | null; observations?: Observation[] }
+      if (generation !== detailEpoch.current) return
       const dischargeResult = await execute(`/ward/tasks/${task.taskId}/discharge-preparation`,
         ExecutionMethod.GET) as { preparation?: DischargePreparation }
+      if (generation !== detailEpoch.current) return
       setDetail(next)
       setObservationPlan(observationResult.plan || null)
       setObservations(observationResult.observations || [])
@@ -150,47 +203,72 @@ export function WardWorkspace() {
       setMeasurementNote('')
       setAmendmentTarget('')
       const preparation = dischargeResult.preparation || null
+      const checklistRetry = getPendingCommand(`ward:${task.taskId}:discharge-checklist`)
+      dischargeChecklistRequestId.current = checklistRetry?.requestId || ''
       setDischargePreparation(preparation)
-      setDischargeChecklist({
+      setDischargeChecklist(checklistRetry?.payload.checklist as DischargeChecklist || {
         identity_verified: Boolean(preparation?.checklist.identity_verified),
         medication_reconciliation: Boolean(preparation?.checklist.medication_reconciliation),
         patient_instructions_prepared: Boolean(preparation?.checklist.patient_instructions_prepared),
         bed_handover_noted: Boolean(preparation?.checklist.bed_handover_noted),
       })
-      await load()
+      await load(true)
     } catch {
+      if (generation !== detailEpoch.current) return
       setDetail(null)
-      await load()
+      await load(true)
+      if (generation !== detailEpoch.current) return
       setError('The task could not be opened. It may have been claimed or your access may have changed. Refresh and try again.')
     } finally {
-      setBusyTask('')
+      if (task.status === 'queued') commandPending.current = false
+      if (generation === detailEpoch.current) setBusyTask('')
     }
   }
 
   async function saveDischargeChecklist() {
-    if (!detail || !dischargePreparation || busyTask) return
-    if (!dischargeChecklistRequestId.current) dischargeChecklistRequestId.current = crypto.randomUUID()
-    setBusyTask(detail.taskId)
+    if (!detail || !dischargePreparation || busyTask || commandPending.current) return
+    const generation = detailEpoch.current
+    const taskId = detail.taskId
+    const scope = `ward:${taskId}:discharge-checklist`
+    const payload = {
+      baseRevision: (getPendingCommand(scope)?.payload.baseRevision as number | undefined) ?? dischargePreparation.revision,
+      checklist: dischargeChecklist,
+    }
+    let command
+    try { command = beginPendingCommand(scope, dischargeChecklistRequestId.current || crypto.randomUUID(), payload) }
+    catch {
+      setError('An unconfirmed checklist must be retried unchanged before editing.')
+      return
+    }
+    commandPending.current = true
+    dischargeChecklistRequestId.current = command.requestId
+    setBusyTask(taskId)
     setError('')
     try {
-      await execute(`/ward/tasks/${detail.taskId}/discharge-preparation`, ExecutionMethod.POST, {
-        requestId: dischargeChecklistRequestId.current,
-        baseRevision: dischargePreparation.revision,
-        checklist: dischargeChecklist,
-      })
+      await execute(`/ward/tasks/${taskId}/discharge-preparation`, ExecutionMethod.POST, { ...command.payload, requestId: command.requestId })
+      resolvePendingCommand(scope, command.requestId)
       dischargeChecklistRequestId.current = ''
-      const result = await execute(`/ward/tasks/${detail.taskId}/discharge-preparation`,
+      if (generation !== detailEpoch.current) return
+      const result = await execute(`/ward/tasks/${taskId}/discharge-preparation`,
         ExecutionMethod.GET) as { preparation?: DischargePreparation }
+      if (generation !== detailEpoch.current) return
       setDischargePreparation(result.preparation || null)
-    } catch {
+    } catch (cause) {
+      const status = getCommandErrorStatus(cause)
+      rejectPendingCommand(scope, command.requestId, status)
+      if (generation !== detailEpoch.current) return
+      clearDeniedCommand(cause)
       setError('The checklist was not confirmed. Refresh the encounter before retrying.')
     } finally {
-      setBusyTask('')
+      commandPending.current = false
+      if (generation === detailEpoch.current) setBusyTask('')
     }
   }
 
   async function recordObservation() {
-    if (!detail || !observationPlan || !measurementType || !measurementValue.trim() || busyTask) return
+    if (!detail || !observationPlan || !measurementType || !measurementValue.trim() || busyTask || commandPending.current) return
+    commandPending.current = true
+    const generation = detailEpoch.current
     const taskId = detail.taskId
     const command = `observation:${taskId}`
     const data = {
@@ -205,18 +283,22 @@ export function WardWorkspace() {
     let id: string | undefined
     try {
       id = await observationRequestId(command, data)
+      if (generation !== detailEpoch.current) return
       await execute(`/ward/tasks/${taskId}/observations`, ExecutionMethod.POST, {
         ...data, requestId: id,
       })
+      if (generation !== detailEpoch.current) return
       completeObservationRequest(command, id)
       setMeasurementValue('')
       setMeasurementNote('')
       setAmendmentTarget('')
       const result = await execute(`/ward/tasks/${detail.taskId}/observations`,
         ExecutionMethod.GET) as { plan?: ObservationPlan | null; observations?: Observation[] }
+      if (generation !== detailEpoch.current) return
       setObservationPlan(result.plan || null)
       setObservations(result.observations || [])
     } catch (cause) {
+      if (generation !== detailEpoch.current) return
       const failure = wardObservationFailure(cause instanceof Error ? cause.message : '',
         cause instanceof Error && 'status' in cause ? Number(cause.status) : undefined)
       if (failure.resetEntry) {
@@ -227,26 +309,26 @@ export function WardWorkspace() {
         setAmendmentTarget('')
       }
       if (failure.clearClaim) {
-        setDetail(null)
-        setObservationPlan(null)
-        setObservations([])
-        setDischargePreparation(null)
+        clearDetail()
       } else if (failure.refreshPlan) {
         // Never keep an old plan usable after a conflict, even if refresh fails.
         setObservationPlan(null)
         setObservations([])
         try {
           const updated = await execute(`/ward/tasks/${taskId}/observations`, ExecutionMethod.GET) as { plan?: ObservationPlan | null; observations?: Observation[] }
+          if (generation !== detailEpoch.current) return
           setObservationPlan(updated.plan || null)
           setObservations(updated.observations || [])
         } catch {
+          if (generation !== detailEpoch.current) return
           setDetail(null)
           setDischargePreparation(null)
         }
       }
       setError(failure.message)
     } finally {
-      setBusyTask('')
+      commandPending.current = false
+      if (generation === detailEpoch.current) setBusyTask('')
     }
   }
 
@@ -258,25 +340,33 @@ export function WardWorkspace() {
   }
 
   async function releaseTask() {
-    if (!detail || busyTask) return
+    if (!detail || busyTask || commandPending.current) return
+    commandPending.current = true
+    const generation = detailEpoch.current
     const taskId = detail.taskId
     const requestId = releaseRequests.current[taskId] || crypto.randomUUID()
     releaseRequests.current[taskId] = requestId
     setBusyTask(taskId)
     try {
       await execute(`/ward/tasks/${taskId}/release`, ExecutionMethod.POST, { requestId })
+      if (generation !== detailEpoch.current) return
       delete releaseRequests.current[taskId]
-      setDetail(null)
+      clearDetail()
       await load()
-    } catch {
+    } catch (cause) {
+      if (generation !== detailEpoch.current) return
+      clearDeniedCommand(cause)
       setError('Release could not be confirmed. Refresh before trying again.')
     } finally {
-      setBusyTask('')
+      commandPending.current = false
+      if (generation === detailEpoch.current) setBusyTask('')
     }
   }
 
   async function moveBed() {
-    if (!detail || !selectedBedId || !moveReason.trim() || busyTask) return
+    if (!detail || !selectedBedId || !moveReason.trim() || busyTask || commandPending.current) return
+    commandPending.current = true
+    const generation = detailEpoch.current
     setBusyTask(detail.taskId)
     setError('')
     try {
@@ -285,18 +375,25 @@ export function WardWorkspace() {
         bedId: selectedBedId,
         reason: moveReason.trim(),
       })
+      if (generation !== detailEpoch.current) return
       setMoveReason('')
       const updated = await execute(`/ward/tasks/${detail.taskId}`, ExecutionMethod.GET) as WardDetail
+      if (generation !== detailEpoch.current) return
       setDetail(updated)
-      await load()
-    } catch {
+      await load(true)
+    } catch (cause) {
+      if (generation !== detailEpoch.current) return
+      clearDeniedCommand(cause)
       setError('The bed change was not confirmed. Refresh to check the current assignment before retrying.')
     } finally {
-      setBusyTask('')
+      commandPending.current = false
+      if (generation === detailEpoch.current) setBusyTask('')
     }
   }
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (preserveDetail = false) => {
+    const generation = ++queueEpoch.current
+    if (!preserveDetail) clearDetail()
     setIsLoading(true)
     setError('')
     try {
@@ -317,6 +414,7 @@ export function WardWorkspace() {
           method: ExecutionMethod.GET,
         }),
       ])
+      if (generation !== queueEpoch.current) return
       if (result.responseStatusCode < 200 || result.responseStatusCode >= 300) {
         throw new Error('ward_queue_unavailable')
       }
@@ -334,26 +432,34 @@ export function WardWorkspace() {
       setBeds(bedPayload.beds || [])
       setSuitabilityStatus(bedPayload.suitabilityStatus || '')
     } catch {
+      if (generation !== queueEpoch.current) return
       setQueue([])
       setBeds([])
-      setDetail(null)
+      clearDetail()
       setError('The ward admission list could not be loaded. Refresh to retry or recheck your access.')
     } finally {
-      setIsLoading(false)
+      if (generation === queueEpoch.current) setIsLoading(false)
     }
-  }, [functions])
+  }, [functions, clearDetail])
 
-  useEffect(() => { void load() }, [load])
+  useEffect(() => {
+    void load()
+    const refresh = () => { void load() }
+    window.addEventListener('focus', refresh)
+    window.addEventListener('online', refresh)
+    return () => {
+      invalidateRequests()
+      window.removeEventListener('focus', refresh)
+      window.removeEventListener('online', refresh)
+    }
+  }, [load, invalidateRequests])
 
   useEffect(() => {
     if (!signalId) return
     const channel = `databases.${appwriteConfig.databaseId}.tables.user_signals.rows.${signalId}`
-    const stop = client.subscribe(channel, () => { setDetail(null); void load() })
-    const onFocus = () => { setDetail(null); void load() }
-    window.addEventListener('focus', onFocus)
+    const stop = client.subscribe(channel, () => { void load() })
     return () => {
       stop()
-      window.removeEventListener('focus', onFocus)
     }
   }, [client, load, signalId])
 
@@ -526,7 +632,7 @@ export function WardWorkspace() {
               isDisabled={!selectedBedId || !moveReason.trim()} onClick={() => void moveBed()} />
             <Button label="Release claim" variant="secondary" isLoading={busyTask === detail.taskId}
               onClick={() => void releaseTask()} />
-            <Button label="Close detail" variant="secondary" onClick={() => setDetail(null)} />
+            <Button label="Close detail" variant="secondary" onClick={clearDetail} />
             <EncounterActivity functionId={appwriteConfig.operationsFunctionId} encounterId={detail.encounterId} />
           </VStack>
         )}
