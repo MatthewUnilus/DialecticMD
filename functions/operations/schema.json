@@ -5,12 +5,18 @@
     "id": "dialecticmd-operations",
     "runtime": "node-22",
     "entrypoint": "src/main.js",
+    "enabled": false,
     "execute": ["users"],
     "scopes": ["tables.read", "rows.read", "rows.write", "teams.read"],
-    "schedule": "0 * * * *",
+    "intervalMinutes": 60,
     "timeoutSeconds": 120,
     "logging": false,
-    "variables": { "DIALECTICMD_DATABASE_ID": "dialecticmd", "DIALECTICMD_OPERATIONS_FACILITY_ID": "dev-facility" }
+    "variables": {
+      "DIALECTICMD_DATABASE_ID": "dialecticmd",
+      "DIALECTICMD_OPERATIONS_FACILITY_ID": "dev-facility",
+      "DIALECTICMD_OPERATIONS_SYNTHETIC_ENABLED": "false",
+      "DIALECTICMD_OPERATIONS_SYNTHETIC_ENCOUNTERS": "[]"
+    }
   },
   "tables": [
     {
@@ -65,8 +71,11 @@
   "existingDependencies": ["facilities","departments","staff_profiles","encounters","tasks","care_assignments","orders","lab_results","result_acknowledgements","followups","audit_events","command_receipts","outbox_jobs"],
   "notes": [
     "No threshold is seeded or inferred. The admin explicitly creates disabled or enabled synthetic_unvalidated rules. Never use for real clinical decisions.",
-    "Validate facility-prefix indexes and select/cursor queries on all existing dependencies in hosted development before activation.",
+    "Synthetic acceptance only: runtime is pinned to project 6b12ecac002e36749ae7, database dialecticmd and facility dev-facility. Never use for clinical care.",
+    "Default Function enabled=false and synthetic gate=false with [] encounters. Activation requires explicit DIALECTICMD_OPERATIONS_SYNTHETIC_ENABLED=true and DIALECTICMD_OPERATIONS_SYNTHETIC_ENCOUNTERS containing a nonempty JSON array of unique exact Appwrite encounter IDs; prefixes and wildcards are not accepted. Missing, malformed, empty or incorrectly pinned configuration returns HTTP 503 synthetic_operations_disabled before any I/O.",
+    "Every snapshot/reconcile encounter scan is query-fenced to the exact encounter IDs ($id for encounters, encounter_id for tasks/followups/care_assignments/lab_results/orders/alerts) and defensively filtered. Validate the corresponding facility/encounter indexes and select/cursor queries in hosted development before activation. Acknowledgements use only deterministic IDs derived from scoped final results and their active assigned doctor.",
     "Each new alert generation atomically commits its private inbox row, audit and one completed operational_alert_in_app outbox marker. Completed means available through the authorized in-app read, not viewed or externally delivered. No pending cross-worker job, provider, recipient identifier or clinical text in the marker. Focus/manual refresh only; no push or user-signal delivery.",
-    "Verify schedule trigger authenticity and no-JWT scheduled execution in the deployed runtime before activation."
+    "Appwrite uses the Function interval field for recurring dispatch: set 60 minutes only during the approved synthetic acceptance, then restore interval 0 and disabled state. A separate real scheduled execution verifies the trusted scheduler boundary but does not prove a recurring interval fired. Ordinary /worker/tick stays scheduler-only. The separate authenticated central_admin-only POST /synthetic/tick requires {syntheticOnly:true}, returns 400 synthetic_only_required otherwise, and remains subject to the exact encounter gate. Non-admin staff receive 403 central_admin_required.",
+    "Slice 23 /reports, /security-audit and /activity routes are not registered and return 404 route_not_found in this synthetic deployment. Alert settings remain synthetic_unvalidated."
   ]
 }
