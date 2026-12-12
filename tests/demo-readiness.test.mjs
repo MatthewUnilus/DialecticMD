@@ -16,5 +16,16 @@ test('bundle pattern check detects sample server-only values but allows public i
   assert.equal(unsafeBundle('AI_API_KEY'), true)
 })
 test('preflight never treats partial acceptance as complete', () => {
-  assert.deepEqual(unfinishedSlices('## 15 — Ward\n**Depends on:** 14. **Status:** in progress.\n## 16 — Discharge\n**Status:** complete.\n## 20 — AI\n**Status:** pending.'), ['15', '20'])
+  const source = Array.from({ length: 24 }, (_, i) => `## ${String(i + 1).padStart(2, '0')} — Test\n**Status:** complete.`).join('\n')
+  assert.deepEqual(unfinishedSlices(source), [])
+  assert.deepEqual(unfinishedSlices(source.replace('**Status:** complete.', '**Status:** completed locally; hosted acceptance pending.')), ['01'])
+  assert.deepEqual(unfinishedSlices(source.replace('## 02 — Test\n**Status:** complete.\n', '')), ['02'])
+  assert.deepEqual(unfinishedSlices(source + '\n## 02 — Duplicate\n**Status:** complete.'), ['02'])
+  assert.deepEqual(unfinishedSlices(source.replace('**Status:** complete.', '**Status:** complete locally, hosted acceptance pending.')), ['01'])
+  assert.deepEqual(unfinishedSlices(source.replace('**Status:** complete.', '**Status:** complete, hosted acceptance pending.')), ['01'])
+  assert.deepEqual(unfinishedSlices(source.replace('**Status:** complete.', '**Status:** synthetic development acceptance complete, 11 December 2026; separate clinical/provider approval remains pending.')), [])
+  assert.deepEqual(unfinishedSlices(source.replace('**Status:** complete.', '**Status:** complete.\n**Status:** pending.')), ['01'])
+  for (const suffix of ['hosted acceptance failed.', 'hosted acceptance not complete.', 'acceptance pending.', 'unverified.', 'hosted acceptance outstanding.']) {
+    assert.deepEqual(unfinishedSlices(source.replace('**Status:** complete.', '**Status:** complete; ' + suffix)), ['01'])
+  }
 })

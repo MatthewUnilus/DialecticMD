@@ -156,6 +156,12 @@ Summary commands now acquire the shared source lock before reserving/calling the
 
 The local regression suite covers transaction-start failure/retry, deactivation during sign auditing, revocation immediately after commit, temporary source-lock contention, uncertain rollback lock retention and durable failed-provider reservation. No hosted Function, schema, permission, provider variable or synthetic fixture was changed in this run. See [Slice 21 acceptance and recovery](docs/slice21-acceptance.md) for local browser checks, hosted prerequisites, residual races and recovery boundaries. Hosted acceptance is still required; historical deployment records above are not a fresh read of live state.
 
+### Slice 24 release boundary (12 December 2026)
+
+`deployment/development-public.json` is the public-only pinned synthetic-development build input. `npm run demo:package` disables Vite dotenv loading, ambient `VITE_*` exposure and automatic public-directory copying, builds into fresh scratch output, adds only reviewed SVG assets and verifies a positive static-file allowlist. Its sibling manifest records per-file hashes and public settings, not credentials. Source maps, local/server files, links and unexpected output are rejected. This release path is distinct from the ordinary developer build and does not activate hosted services; hashes/pattern scans do not prove supply-chain integrity or absence of every possible secret.
+
+Authenticated CLI/MCP discovery confirmed Frankfurt project `6b12ecac002e36749ae7`, no separate environments, zero Sites and only localhost Web platform. The operations Function remains disabled/unscheduled with synthetic gate false and allowlist empty; ready/live configuration metadata is not source equivalence or application authorization. No external resource was changed. Slice 23's accepted implementation is still in open PR #8, not this branch; Slice 24 cannot deploy a coherent accepted release until that dependency lands and the complete authenticated demonstration executes. See [the release gate](docs/demo-deployment.md) for the reviewed prebuilt static adapter configuration, exact-origin policy, evidence and recovery. No new clinical behavior, production environment or provider activation is authorized by a passing local preflight.
+
 ### Implementation assumptions
 
 These fill technical gaps in the spec; they are not additional interview decisions:
