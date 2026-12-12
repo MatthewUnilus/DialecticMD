@@ -57,11 +57,13 @@ export function unfinishedSlices(source) {
     const entries = records.get(number)
     if (entries?.length !== 1 || entries[0].length !== 1) return true
     const status = entries[0][0]
-    // Only these separate approvals may remain open after synthetic acceptance.
-    const acceptance = status.replace(/; separate clinical\/provider approval remains pending\.$/, '')
-      .replace(/; clinical validation remains out of scope\.$/, '')
-    return !/^(?:complete(?: for synthetic development)?|synthetic development acceptance complete)(?:[,.;]|$)/.test(status) ||
-      /pending|incomplete|failed|not complete|blocked|in progress|unverified|outstanding/i.test(acceptance)
+    // Closed grammar: new qualifiers need explicit review, not a negative-word list.
+    const date = '(?:[1-9]|[12][0-9]|3[01]) (?:January|February|March|April|May|June|July|August|September|October|November|December) [0-9]{4}'
+    const ordinary = new RegExp(`^complete(?: for synthetic development)?(?:, ${date})?\\.$`)
+    const summary = new RegExp(`^synthetic development acceptance complete, ${date}; separate clinical/provider approval remains pending\\.$`)
+    const clinical = new RegExp(`^complete for synthetic development, ${date}; clinical validation remains out of scope\\.$`)
+    const recordedEvidence = new RegExp(`^complete(?: for synthetic development)?, ${date} \\((?:synthetic development acceptance only; no clinical approval|hosted API, authenticated browser workflow and local stale-plan UI regression)\\)\\.$`)
+    return ![ordinary, summary, clinical, recordedEvidence].some(pattern => pattern.test(status))
   })
 }
 

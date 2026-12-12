@@ -25,7 +25,13 @@ test('preflight never treats partial acceptance as complete', () => {
   assert.deepEqual(unfinishedSlices(source.replace('**Status:** complete.', '**Status:** complete, hosted acceptance pending.')), ['01'])
   assert.deepEqual(unfinishedSlices(source.replace('**Status:** complete.', '**Status:** synthetic development acceptance complete, 11 December 2026; separate clinical/provider approval remains pending.')), [])
   assert.deepEqual(unfinishedSlices(source.replace('**Status:** complete.', '**Status:** complete.\n**Status:** pending.')), ['01'])
-  for (const suffix of ['hosted acceptance failed.', 'hosted acceptance not complete.', 'acceptance pending.', 'unverified.', 'hosted acceptance outstanding.']) {
+  for (const suffix of ['hosted acceptance failed.', 'hosted acceptance not complete.', 'acceptance pending.', 'unverified.', 'hosted acceptance outstanding.', 'hosted acceptance not executed.', 'awaiting hosted acceptance.', 'hosted acceptance not tested.', 'arbitrary qualifier.']) {
     assert.deepEqual(unfinishedSlices(source.replace('**Status:** complete.', '**Status:** complete; ' + suffix)), ['01'])
   }
+  for (const status of [
+    'complete, 5 December 2026.',
+    'complete for synthetic development, 11 December 2026; clinical validation remains out of scope.',
+    'complete, 9 December 2026 (synthetic development acceptance only; no clinical approval).',
+    'complete for synthetic development, 9 December 2026 (hosted API, authenticated browser workflow and local stale-plan UI regression).',
+  ]) assert.deepEqual(unfinishedSlices(source.replace('**Status:** complete.', '**Status:** ' + status)), [])
 })
