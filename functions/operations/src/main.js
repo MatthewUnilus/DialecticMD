@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { kinds, hash, data, equal, ruleKey, latestRules, validateRule, snapshot, canReceive, reconcile } from './alerts.js'
-import { createReports } from './reports.js'
+import { syntheticRows } from './synthetic.js'
 
 const response = (res, status, body) => res.json(body, status, { 'cache-control': 'no-store' })
 const now = () => new Date().toISOString()
@@ -12,6 +12,17 @@ export default async ({ req, res, error }) => {
   const h = req.headers || {}, jwt = h['x-appwrite-user-jwt'], key = h['x-appwrite-key']
   const endpoint = process.env.APPWRITE_FUNCTION_API_ENDPOINT?.replace(/\/$/, '')
   const project = process.env.APPWRITE_FUNCTION_PROJECT_ID, database = process.env.DIALECTICMD_DATABASE_ID
+  if (endpoint !== 'https://fra.cloud.appwrite.io/v1') return response(res, 503, { error: 'operations_configuration_unavailable' })
+  let encounterIds
+  try { encounterIds = JSON.parse(process.env.DIALECTICMD_OPERATIONS_SYNTHETIC_ENCOUNTERS) } catch { /* fail closed below */ }
+  if (process.env.DIALECTICMD_OPERATIONS_SYNTHETIC_ENABLED !== 'true'
+    || project !== '6b12ecac002e36749ae7' || database !== 'dialecticmd'
+    || process.env.DIALECTICMD_OPERATIONS_FACILITY_ID !== 'dev-facility'
+    || !Array.isArray(encounterIds) || !encounterIds.length
+    || encounterIds.some(id => typeof id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,35}$/.test(id))
+    || new Set(encounterIds).size !== encounterIds.length) {
+    return response(res, 503, { error: 'synthetic_operations_disabled' })
+  }
   const [rawPath, query = ''] = (req.path || '/').split('?')
   const path = rawPath.replace(/\/$/, '') || '/', params = new URLSearchParams(query)
   // Appwrite exposes decoded query parameters separately from req.path.
@@ -35,6 +46,8 @@ export default async ({ req, res, error }) => {
   }
   if (!key || (!scheduled && !jwt)) return response(res, 401, { error: 'authentication_required' })
   if (!endpoint || !project || !database) return response(res, 503, { error: 'operations_configuration_unavailable' })
+  // Slice 23 is not authorized for this synthetic hosted acceptance deployment.
+  if (!['/', '/worker/tick', '/synthetic/tick', '/alerts', '/alert-rules'].includes(path)) return response(res, 404, { error: 'route_not_found' })
   const api = async (method, path, body, user = false) => {
     const r = await fetch(`${endpoint}${path}`, { method, headers: { 'X-Appwrite-Project': project,
       [user ? 'X-Appwrite-JWT' : 'X-Appwrite-Key']: user ? jwt : key, Accept: 'application/json',
@@ -49,7 +62,7 @@ export default async ({ req, res, error }) => {
     for (const item of queries) q.append('queries[]', JSON.stringify(item))
     return `${path}?${q}`
   }
-  const listRows = async (table, queries = []) => {
+  const rawListRows = async (table, queries = []) => {
     const rows = [], bounded = queries.find(q => q.method === 'limit')
     const limit = bounded ? Math.min(Number(bounded.values[0]), maxRows) : maxRows
     const clean = queries.filter(q => q.method !== 'limit')
@@ -60,18 +73,20 @@ export default async ({ req, res, error }) => {
       if (!Array.isArray(result.rows)) throw new Error('invalid_rows')
       if (result.rows.some(row => rows.some(previous => previous.$id === row.$id))) throw new Error('pagination_failed')
       rows.push(...result.rows)
-      if (result.rows.length < pageSize) return rows
+      if (result.rows.length < pageSize) break
     }
-    if (!bounded) throw new Error('scope_scan_limit_reached')
+    if (!bounded && rows.length >= limit) throw new Error('scope_scan_limit_reached')
     return rows
   }
-  const getRow = async (table, id) => {
+  const rawGetRow = async (table, id) => {
     if (!id) return null
     try { return await api('GET', `${tablePath(table)}/${encodeURIComponent(id)}`) }
     catch (cause) { if (cause.status === 404) return null; throw cause }
   }
-  const createRow = (table, id, payload, tx) => api('POST', tablePath(table), { rowId: id, data: payload, permissions: [], ...(tx ? { transactionId: tx } : {}) })
-  const updateRow = (table, id, payload, tx) => api('PATCH', `${tablePath(table)}/${encodeURIComponent(id)}`, { data: payload, ...(tx ? { transactionId: tx } : {}) })
+  const { listRows, getRow, createRow, updateRow } = syntheticRows({ listRows: rawListRows, getRow: rawGetRow,
+    createRow: (table, id, payload, tx) => api('POST', tablePath(table), { rowId: id, data: payload, permissions: [], ...(tx ? { transactionId: tx } : {}) }),
+    updateRow: (table, id, payload, tx) => api('PATCH', `${tablePath(table)}/${encodeURIComponent(id)}`, { data: payload, ...(tx ? { transactionId: tx } : {}) }),
+  }, { encounterIds, facilityId: process.env.DIALECTICMD_OPERATIONS_FACILITY_ID })
   async function atomic(operation) {
     const transaction = await api('POST', '/tablesdb/transactions', {})
     try {
@@ -96,6 +111,7 @@ export default async ({ req, res, error }) => {
     if (profile && (!profile.active || profile.provisioning_state !== 'active')) return null
     if (!profile && !isAdmin) return null
     const facilityId = profile?.facility_id || process.env.DIALECTICMD_OPERATIONS_FACILITY_ID
+    if (facilityId !== process.env.DIALECTICMD_OPERATIONS_FACILITY_ID) return null
     const facility = data(await getRow('facilities', facilityId))
     if (!facility?.active) return null
     if (!profile) {
@@ -117,20 +133,27 @@ export default async ({ req, res, error }) => {
   }
   const ruleView = r => ({ id: r.$id, departmentId: r.department_id || '', kind: r.kind,
     thresholdMinutes: r.threshold_minutes, enabled: r.enabled, version: r.version, validationStatus: r.validation_status })
+  async function runTick() {
+    const facilityId = process.env.DIALECTICMD_OPERATIONS_FACILITY_ID
+    const facility = data(await getRow('facilities', facilityId))
+    if (!facility?.active) return response(res, 503, { error: 'worker_facility_unavailable' })
+    const { conditions } = await snapshot({ facilityId, listRows, getRow, now })
+    const result = await reconcile({ facilityId, listRows, createRow, updateRow, atomic, audit, now, conditions })
+    return response(res, 200, { ...result, conditionsDetected: conditions.size,
+      conditionKinds: [...new Set([...conditions.values()].map(item => item.kind))].sort(), generatedAt: now() })
+  }
   try {
-    if (scheduled) {
-      const facilityId = process.env.DIALECTICMD_OPERATIONS_FACILITY_ID
-      const facility = data(await getRow('facilities', facilityId))
-      if (!facility?.active) return response(res, 503, { error: 'worker_facility_unavailable' })
-      const { conditions } = await snapshot({ facilityId, listRows, getRow, now })
-      const result = await reconcile({ facilityId, listRows, createRow, updateRow, atomic, audit, now, conditions })
-      return response(res, 200, { ...result, generatedAt: now() })
-    }
+    if (scheduled) return await runTick()
     const account = await api('GET', '/account', undefined, true)
     if (account.status === false || !account.$id) return response(res, 403, { error: 'account_inactive' })
     const actorId = account.$id, staff = await staffAccess(actorId)
     if (!staff) return response(res, 403, { error: 'staff_access_required' })
     const facilityId = staff.facilityId
+    if (path === '/synthetic/tick' && req.method === 'POST') {
+      if (!staff.isAdmin) return response(res, 403, { error: 'central_admin_required' })
+      if (readBody(req)?.syntheticOnly !== true) return response(res, 400, { error: 'synthetic_only_required' })
+      return await runTick()
+    }
     if (path === '/alerts' && req.method === 'GET') {
       if (!Object.keys(staff.roleDepartmentIds).length) return response(res, 403, { error: 'alert_recipient_required' })
       const { conditions } = await snapshot({ facilityId, listRows, getRow, now })
@@ -188,10 +211,6 @@ export default async ({ req, res, error }) => {
         })
       } catch (cause) { const saved = await replay(); if (saved) return saved; if (cause.status === 409) return response(res, 409, { error: 'alert_rule_stale' }); throw cause }
       return response(res, 201, { rule: ruleView({ ...payload, $id: id }), replayed: false })
-    }
-    if (req.method === 'GET') {
-      const reports = createReports({ staff, actorId, params, res, listRows, getRow, audit, now })
-      const result = await reports(path); if (result !== undefined) return result
     }
     return response(res, 404, { error: 'route_not_found' })
   } catch (cause) {
