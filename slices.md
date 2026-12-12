@@ -1,6 +1,6 @@
 # DialecticMD build slices
 
-Status: Slices 01–20 are recorded complete for synthetic development (Slice 15 combines hosted API, authenticated browser workflow and local mocked stale-plan browser evidence; Slice 20 includes real provider-backed hosted and browser acceptance). Slices 21–23 have local implementations and pending hosted acceptance; Slice 24 has local release preparation and an outstanding hosted demonstration. Acceptance evidence and limitations are recorded within each slice.
+Status: Slices 01–23 are recorded complete for synthetic development, with each slice's evidence limits below. Slice 23 combines real-session hosted API acceptance with intercepted component/browser contracts, not a full hosted browser journey. Slice 24 has local release preparation and an outstanding hosted demonstration. No clinical or production approval is implied.
 
 **Stabilization gate, 9 December 2026:** The user authorized a stabilization pass before Slice 21. The local security/workflow corrections are implemented and all 48 automated tests pass (baseline was 26). Existing completion records are historical evidence; changed Function deployments and affected workflows need authenticated synthetic acceptance before this gate closes. Slice 21 has not started.
 
@@ -455,7 +455,7 @@ The private Row Security `beds` and `bed_assignments` tables have no client gran
 
 ## 23 — Aggregate operations and authorized activity review
 
-**Depends on:** 22. **Status:** in progress, 9 December 2026 (local implementation, hosted acceptance pending).
+**Depends on:** 22. **Status:** synthetic development acceptance complete, 12 December 2026; not clinical/production approval.
 
 **Outcome:** Administrators see aggregate operations; authorized care staff can trace encounter activity.
 
@@ -464,6 +464,8 @@ The private Row Security `beds` and `bed_assignments` tables have no client gran
 **Done when:** Admin reports contain no patient names, notes, result values or chart drill-through. Department heads see their department's scope. Care staff can trace relevant views, signatures and handoffs; unauthorized users cannot read audit details. Dashboard includes freshness/error states.
 
 **Local implementation, 9 December 2026:** `functions/operations/src/reports.js` supplies department task counts, redacted facility security events and active-assignment-scoped encounter activity. Admin-only access does not grant chart activity; head scope is restricted to current authorized departments. Audit events use explicit safe projections and 25-row pages. `OperationsWorkspace.tsx` renders reports, freshness/error states and redacted audit activity; ward detail includes encounter activity. Five tests cover scope, redaction, denial, task-only visibility and pagination. Reports are integrated with the new Function but not deployed. Additional role-specific UI coverage, browser/hosted acceptance and large-volume query scalability remain.
+
+**Issue #5 acceptance, 12 December 2026:** Synced the merged Slice 22 dependency, restored the report routes behind its exact synthetic encounter gate and extended query fencing to every Slice 23 clinical dependency. Added post-audit account/role/care rechecks, consultation-summary activity, legacy access-request department-derived scope and bounded sorted audit streams with explicit refusal past the 5,000-event history window. Request-keyed frontend snapshots prevent cross-Function/path/access-scope flashes and out-of-order restoration; lab/pharmacy now expose their restricted activity alongside doctor/ward. Local `npm test` 139/139, operations browser 21/21 and lab/pharmacy/ward care-scope browser 54/54 pass with zero unexpected routes/errors. Lint exits 0 with 13 existing advisories; build and Astryx compiled output pass (26 pass, no failures; optional TS7 props inspection unavailable). Hosted run `op23_443a53b4` passed six named checks for real-session aggregate/head scope, same-facility exclusion, activity paging/signature metadata, security redaction, direct-row denial and access revocation with persisted audit readback. Final deployment `6b1d9746c20050cd8ed2` is ready/live by metadata but the Function is disabled, interval 0, logging off, gate false and allowlist empty; MCP independently read back those settings. Final source archive matches all five local package files. Exact fixtures, seeded test audit rows, temporary users/memberships and test sessions were deleted and verified; Function-generated view audits remain private. No provider, worker, recurring schedule, new schema or permissions changed. [Slice 23 evidence/recovery](docs/slice23-acceptance.md) records failed attempts, cleanup, synthetic-only limits and remaining production-scale/full-hosted-browser work. Slice 24 was not implemented.
 
 ## 24 — Deploy and demonstrate the complete synthetic journey
 

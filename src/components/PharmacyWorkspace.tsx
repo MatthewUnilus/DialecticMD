@@ -10,6 +10,7 @@ import { HStack, VStack } from '@astryxdesign/core/Layout'
 import { appwriteConfig } from '../lib/appwrite'
 import { beginPendingCommand, getCommandErrorStatus, getPendingCommand, normalizeCommandError, rejectPendingCommand, resolvePendingCommand } from '../lib/pending-commands'
 import { ConsultationSummaryReader } from './ConsultationSummaryReader'
+import { EncounterActivity } from './OperationsWorkspace'
 
 type PharmacyTask = {
   taskId: string
@@ -293,6 +294,7 @@ export function PharmacyWorkspace() {
             <Text>{detail.requestText}</Text>
             {detail.clinicalContext && <Text color="secondary">Clinical context: {detail.clinicalContext}</Text>}
             <ConsultationSummaryReader key={detail.encounterId} encounterId={detail.encounterId} signalId={signalId} />
+            <EncounterActivity functionId={appwriteConfig.operationsFunctionId} encounterId={detail.encounterId} />
             <Heading level={3}>Dispensing history</Heading>
             {detail.versions.length === 0
               ? <Text color="secondary">No acceptance or dispensing status has been recorded.</Text>

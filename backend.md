@@ -1,6 +1,6 @@
 # DialecticMD backend plan
 
-Status: React + TypeScript + Vite, Appwrite Auth, private clinical tables, seven hosted Functions and Slice 02–20 workspaces are implemented. Slices 01–20 are recorded complete for synthetic development; the Slice 15 stale-plan UI regression uses mocked transport alongside the hosted API conflict and earlier authenticated browser workflow. Slice 20 passed provider-backed hosted and authenticated browser acceptance. Slices 21–23 have local implementations; Slice 24 has local release preparation, with hosted acceptance pending. Later-slice code and schemas have not been activated.
+Status: React + TypeScript + Vite, Appwrite Auth, private clinical tables and eight hosted Functions are implemented. Slices 01–23 have recorded synthetic development acceptance with the evidence limits in slices.md. Operations remains disabled outside reviewed allowlisted synthetic runs. Slice 23 has hosted API and intercepted browser contracts, not a full hosted browser journey. Slice 24 has local release preparation with its hosted demonstration pending. No clinical or production approval is implied.
 
 ## Source and scope
 

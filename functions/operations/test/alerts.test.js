@@ -68,8 +68,10 @@ function stub() {
       let result=[...list];for(const q of url.searchParams.getAll('queries[]').map(JSON.parse)){
         if(q.method==='equal'&&!faults.ignoreScope)result=result.filter(x=>q.values.includes(x[q.attribute]))
         if(q.method==='cursorAfter')result=result.slice(result.findIndex(x=>x.$id===q.values[0])+1)
-        if(q.method==='limit')result=result.slice(0,q.values[0])
-      }return ok({rows:result})
+      }
+      const limit=url.searchParams.getAll('queries[]').map(JSON.parse).find(q=>q.method==='limit')
+      if(limit)result=result.slice(0,limit.values[0])
+      return ok({rows:result})
     }
     if(table==='audit_events'&&faults.audit)return fail(500)
     if(table==='outbox_jobs'&&faults.outbox)return fail(500)
@@ -91,12 +93,44 @@ async function call(path, actor='', method='GET', body={}, trigger='http', extra
 }
 const tick=()=>call('/','','POST',{},'schedule')
 
+test('Slice23 routes use current role checks and exact synthetic encounter isolation', async () => {
+  const s = setup()
+  s.tables.tasks[1].responsible_department_id = 'lab'
+  s.tables.tasks.push(row('excluded-task', { ...base, encounter_id: 'excluded-e', responsible_department_id: 'lab', status: 'blocked' }))
+  const admin = await call('/reports', 'admin')
+  assert.equal(admin.status, 200)
+  assert.deepEqual(admin.body.departments.find(d => d.id === 'lab'), { id: 'lab', department: 'Lab', waiting: 1, claimed: 0, blocked: 0, completed: 0 })
+  const head = await call('/reports', 'head')
+  assert.equal(head.status, 200)
+  assert.deepEqual(head.body.departments.map(d => d.id), ['lab'])
+  assert.equal((await call('/security-audit', 'head')).status, 403)
+  assert.equal((await call('/activity/discharged-e', 'admin')).status, 403)
+  assert.equal((await call('/activity/discharged-e', 'doc')).status, 200)
+  assert.equal((await call('/activity/discharged-e', 'doc2')).status, 403)
+  assert.equal((await call('/activity/excluded-e', 'doc')).status, 404)
+  assert.equal((await call('/reports', 'inactive')).status, 403)
+  assert.equal((await call('/reports', 'disabled-account')).status, 403)
+  assert.equal((await call('/reports', 'admin', 'POST')).status, 404)
+  const reads = s.requests.filter(r => /\/tables\/(consultation_notes|consultation_summaries|handoffs|dispenses|observations|bed_assignments|discharges|patient_publications)\/rows$/.test(r.path))
+  assert.ok(reads.length)
+  for (const read of reads) assert.ok(read.queries.some(q => q.attribute === 'encounter_id' && JSON.stringify(q.values) === JSON.stringify(allowedEncounters)))
+})
+
 test('unapproved Appwrite endpoint fails closed before forwarding the Function API key', async () => {
   const s = setup()
   process.env.APPWRITE_FUNCTION_API_ENDPOINT = 'https://attacker.example/v1'
   const result = await tick()
   assert.deepEqual(result, { status:503, body:{error:'operations_configuration_unavailable'} })
   assert.equal(s.requests.length, 0)
+})
+
+test('last audit page fails explicitly rather than falsely claiming truncated history is exhausted', async () => {
+  const s = setup()
+  s.tables.audit_events = Array.from({ length: 5001 }, (_, i) => row(`event${i}`, {
+    actor_user_id: 'doc', action: 'consultation_detail_viewed', resource_type: 'encounter', resource_id: 'discharged-e', occurred_at: old, outcome: 'success', reason_code: 'synthetic',
+  }))
+  const result = await call('/activity/discharged-e?page=200', 'doc')
+  assert.deepEqual(result, { status: 409, body: { error: 'audit_history_limit_reached' } })
 })
 
 test('synthetic gate fails closed before any read or write when disabled, missing, empty or malformed',async()=>{
@@ -335,10 +369,11 @@ test('staff from another facility cannot read alerts or settings, save rules, or
   assert.equal(s.tables.alerts.length,0);assert.equal(s.tables.audit_events.length,0)
 })
 
-test('Slice 23 reports and activity routes stay unavailable in the hosted synthetic Function',async()=>{
+test('Slice 23 remains unavailable without an explicit synthetic opt-in',async()=>{
   const s=setup()
+  process.env.DIALECTICMD_OPERATIONS_SYNTHETIC_ENABLED='false'
   for(const path of ['/reports','/security-audit','/activity/discharged-e']) {
-    for(const actor of ['admin','doc','head'])assert.deepEqual(await call(path,actor),{status:404,body:{error:'route_not_found'}})
+    for(const actor of ['admin','doc','head'])assert.deepEqual(await call(path,actor),{status:503,body:{error:'synthetic_operations_disabled'}})
   }
   assert.equal(s.requests.length,0)
 })
