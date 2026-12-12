@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppwrite } from '@appwrite.io/react'
 import { ExecutionMethod } from 'appwrite'
 import { Button } from '@astryxdesign/core/Button'
@@ -12,29 +12,26 @@ type Report = { departments: Department[]; generatedAt: string; scope: 'facility
 type ActivityEvent = { id: string; action: string; outcome: string; occurredAt: string }
 type EventPage = { events: ActivityEvent[]; generatedAt: string; page: number; hasNext: boolean }
 
-function useOperationsRead<T>(functionId: string, path: string) {
+function useOperationsRead<T>(functionId: string, path: string, accessScope = '') {
   const { functions } = useAppwrite()
-  const [data, setData] = useState<T | null>(null)
-  const [error, setError] = useState('')
-  const [loading, setLoading] = useState(true)
+  // Stamp snapshots with their request identity. Clearing in an effect alone
+  // leaves a committed render of the previous function/path/role's data.
+  const scope = useMemo(() => ({ functions, functionId, path, accessScope }), [functions, functionId, path, accessScope])
+  const [snapshot, setSnapshot] = useState<{ scope: typeof scope; data: T | null; error: string; loading: boolean } | null>(null)
   const sequence = useRef(0)
   const load = useCallback(async () => {
     const epoch = ++sequence.current
-    setLoading(true)
-    setError('')
-    setData(null)
+    setSnapshot({ scope, data: null, error: '', loading: true })
     try {
       if (!functionId) throw new Error('operations_unconfigured')
       const result = await functions.createExecution({ functionId, xpath: path, method: ExecutionMethod.GET })
       if (result.responseStatusCode !== 200) throw new Error('operations_unavailable')
       const body = JSON.parse(result.responseBody) as T
-      if (sequence.current === epoch) setData(body)
+      if (sequence.current === epoch) setSnapshot({ scope, data: body, error: '', loading: false })
     } catch {
-      if (sequence.current === epoch) setError('This information could not be verified. Recheck access and refresh.')
-    } finally {
-      if (sequence.current === epoch) setLoading(false)
+      if (sequence.current === epoch) setSnapshot({ scope, data: null, error: 'This information could not be verified. Recheck access and refresh.', loading: false })
     }
-  }, [functions, functionId, path])
+  }, [functions, functionId, path, scope])
   useEffect(() => {
     const refresh = () => { void load() }
     const initial = window.setTimeout(refresh, 0)
@@ -49,10 +46,17 @@ function useOperationsRead<T>(functionId: string, path: string) {
       window.removeEventListener('online', refresh)
     }
   }, [load])
-  return { data, error, loading, load }
+  const current = snapshot?.scope === scope ? snapshot : null
+  return { data: current?.data ?? null, error: current?.error ?? '', loading: current?.loading ?? true, load }
 }
 
 function ActivityTable({ functionId, path, title }: { functionId: string; path: string; title: string }) {
+  // A new function or activity resource starts at page one, not the previous
+  // resource's page; the keyed boundary also discards its pending requests.
+  return <ActivityPages key={JSON.stringify([functionId, path])} functionId={functionId} path={path} title={title} />
+}
+
+function ActivityPages({ functionId, path, title }: { functionId: string; path: string; title: string }) {
   const [page, setPage] = useState(1)
   const { data, error, loading, load } = useOperationsRead<EventPage>(functionId, `${path}?page=${page}`)
   const columns = [
@@ -89,7 +93,7 @@ export function EncounterActivity({ functionId, encounterId }: { functionId: str
 }
 
 export function OperationsWorkspace({ functionId, isAdmin }: { functionId: string; isAdmin: boolean }) {
-  const { data, error, loading, load } = useOperationsRead<Report>(functionId, '/reports')
+  const { data, error, loading, load } = useOperationsRead<Report>(functionId, '/reports', isAdmin ? 'admin' : 'head')
   const columns = [
     { key: 'department', header: 'Department', renderCell: (item: Department) => <Text weight="semibold">{item.department}</Text> },
     { key: 'waiting', header: 'Waiting', renderCell: (item: Department) => <Text>{item.waiting}</Text> },

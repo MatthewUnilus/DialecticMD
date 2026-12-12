@@ -11,7 +11,7 @@ const departments = [
   row('foreign', { facility_id: 'other', name: 'Other' }),
 ]
 const base = { facilityId: facility_id, departments, headDepartmentIds: [], roleDepartmentIds: {}, isAdmin: false }
-function fixture(staff, query = '', additions = {}) {
+function fixture(staff, query = '', additions = {}, hooks = {}) {
   const tables = {
     tasks: [row('t1', { facility_id, encounter_id: 'enc', responsible_department_id: 'doctor', department_id: 'doctor', status: 'claimed', claimed_by: 'actor' }),
       row('t2', { facility_id, encounter_id: 'enc', responsible_department_id: 'lab', status: 'awaiting' }),
@@ -35,12 +35,18 @@ function fixture(staff, query = '', additions = {}) {
     res: { json: (body, status) => ({ status, body }) },
     listRows: async (table, filters) => {
       queries.push(table)
-      return (tables[table] || []).filter(item => filters.every(filter => filter.values.includes(item[filter.attribute])))
+      let rows = (tables[table] || []).filter(item => filters.filter(f => f.method === 'equal').every(filter => filter.values.includes(item[filter.attribute])))
+      if (filters.some(f => f.method === 'orderDesc')) rows = [...rows].sort((a, b) => b.occurred_at.localeCompare(a.occurred_at) || a.$id.localeCompare(b.$id))
+      const limit = filters.find(f => f.method === 'limit')
+      if (limit) rows = rows.slice(0, limit.values[0])
+      hooks.list?.(table, filters)
+      return rows
     },
     getRow: async (table, id) => (tables[table] || []).find(item => item.$id === id) || null,
-    audit: async (...args) => auditCalls.push(args),
+    audit: async (...args) => { auditCalls.push(args); await hooks.audit?.(tables) },
+    reauthorize: async () => hooks.reauthorize ? hooks.reauthorize() : staff,
   })
-  return { handler, auditCalls, queries }
+  return { handler, auditCalls, queries, tables }
 }
 
 test('head receives own aggregate counts only, without patient or chart identifiers', async () => {
@@ -98,4 +104,96 @@ test('security activity pages are bounded and invalid pages are rejected', async
   assert.equal(second.body.hasNext, false)
   assert.equal(new Set([...first.body.events, ...second.body.events].map(item => item.id)).size, 28)
   assert.equal((await fixture(staff, 'page=0').handler('/security-audit')).status, 400)
+})
+
+test('doctor activity includes summary sign-off without disclosing narrative', async () => {
+  const f = fixture({ ...base, roleDepartmentIds: { doctor: ['doctor'] } }, '', {
+    consultation_summaries: [row('summary', { facility_id, encounter_id: 'enc', summary_text: 'PRIVATE' })],
+    audit_events: [row('signed', { resource_type: 'consultation_summary', resource_id: 'summary', action: 'consultation_summary_sign', occurred_at: now(), outcome: 'success' })],
+  })
+  const result = await f.handler('/activity/enc')
+  assert.equal(result.status, 200)
+  assert.equal(result.body.events[0]?.action, 'consultation_summary_sign')
+  assert.ok(!JSON.stringify(result).includes('PRIVATE'))
+})
+
+test('treating doctor can trace a linked handoff but not a neighbouring encounter', async () => {
+  const f = fixture({ ...base, roleDepartmentIds: { doctor: ['doctor'] } }, '', {
+    handoffs: [row('handoff', { facility_id, encounter_id: 'enc' }), row('other-handoff', { facility_id, encounter_id: 'other' })],
+    audit_events: ['handoff', 'other-handoff'].map(id => row(id + '-event', { resource_type: 'handoff', resource_id: id, action: 'lab_handoff_sent', occurred_at: now(), outcome: 'success' })),
+  })
+  assert.deepEqual((await f.handler('/activity/enc')).body.events.map(e => e.id), ['handoff-event'])
+})
+
+test('activity fails closed if assignment ends during its mandatory view audit', async () => {
+  const f = fixture({ ...base, roleDepartmentIds: { doctor: ['doctor'] } }, '', {}, {
+    audit: tables => { tables.care_assignments[0].ended_at = now() },
+  })
+  assert.equal((await f.handler('/activity/enc')).status, 403)
+})
+
+test('reports and activity recheck current staff role after audit', async () => {
+  for (const [staff, path] of [
+    [{ ...base, isAdmin: true }, '/reports'],
+    [{ ...base, isAdmin: true }, '/security-audit'],
+    [{ ...base, roleDepartmentIds: { doctor: ['doctor'] } }, '/activity/enc'],
+  ]) {
+    const f = fixture(staff, '', {}, { reauthorize: () => null })
+    assert.equal((await f.handler(path)).status, 403)
+  }
+})
+
+test('invalid pages fail before scanning audit resources', async () => {
+  const f = fixture({ ...base, isAdmin: true }, 'page=0')
+  assert.equal((await f.handler('/security-audit')).status, 400)
+  assert.deepEqual(f.queries, [])
+})
+
+test('audit queries bound each sorted resource stream to the requested page window', async () => {
+  const filters = []
+  const f = fixture({ ...base, isAdmin: true }, 'page=2', {}, { list: (table, query) => { if (table === 'audit_events') filters.push(query) } })
+  await f.handler('/security-audit')
+  assert.ok(filters.length)
+  for (const query of filters) {
+    assert.ok(query.some(f => f.method === 'limit' && f.values[0] === 51))
+    assert.ok(query.some(f => f.method === 'orderDesc' && f.attribute === 'occurred_at'))
+  }
+})
+
+test('audit failure withholds aggregates and activity', async () => {
+  for (const [staff, path] of [[{ ...base, isAdmin: true }, '/reports'],
+    [{ ...base, isAdmin: true }, '/security-audit'],
+    [{ ...base, roleDepartmentIds: { doctor: ['doctor'] } }, '/activity/enc']]) {
+    const f = fixture(staff, '', {}, { audit: () => { throw new Error('audit_unavailable') } })
+    await assert.rejects(f.handler(path), /audit_unavailable/)
+  }
+})
+
+test('doctor reassignment and task completion during view audit withhold activity', async () => {
+  const doctor = fixture({ ...base, roleDepartmentIds: { doctor: ['doctor'] } }, '', {}, {
+    audit: tables => { tables.encounters[0].treating_doctor_user_id = 'another' },
+  })
+  assert.equal((await doctor.handler('/activity/enc')).status, 403)
+  const task = fixture({ ...base, roleDepartmentIds: { ward_nurse: ['doctor'] } }, '', {
+    care_assignments: [row('a1', { facility_id, encounter_id: 'enc', user_id: 'actor', role: 'ward_nurse', department_id: 'doctor', scope: 'task', source_task_id: 't1' })],
+  }, { audit: tables => { tables.tasks[0].status = 'completed' } })
+  assert.equal((await task.handler('/activity/enc')).status, 403)
+})
+
+test('unknown actions do not consume the bounded visible event window', async () => {
+  const audit_events = Array.from({ length: 30 }, (_, i) => row('unknown' + i, {
+    resource_type: 'staff_profile', resource_id: 'actor', action: 'UNTRUSTED_PRIVATE_TEXT', occurred_at: now(), outcome: 'success',
+  }))
+  audit_events.push(row('older', { resource_type: 'staff_profile', resource_id: 'actor', action: 'staff_role_changed', occurred_at: '2026-12-08T12:00:00.000Z', outcome: 'success' }))
+  const result = await fixture({ ...base, isAdmin: true }, '', { audit_events }).handler('/security-audit')
+  assert.deepEqual(result.body.events.map(e => e.id), ['older'])
+})
+
+test('legacy access requests derive facility from department without a nonexistent facility query', async () => {
+  const f = fixture({ ...base, isAdmin: true }, '', {
+    access_requests: [row('own', { department_id: 'doctor' }), row('other', { department_id: 'foreign' })],
+    audit_events: ['own', 'other'].map(id => row(id + '-event', { resource_type: 'access_request', resource_id: id, action: 'access_request_submitted', occurred_at: now(), outcome: 'success' })),
+  }, { list: (table, filters) => { if (table === 'access_requests') assert.ok(!filters.some(q => q.attribute === 'facility_id')) } })
+  const result = await f.handler('/security-audit')
+  assert.deepEqual(result.body.events.map(e => e.id), ['own-event'])
 })

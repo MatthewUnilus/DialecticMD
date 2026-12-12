@@ -27,7 +27,7 @@ function hold(path, method = 'GET') {
 async function settle(gate) { gate.release(); await delay(250) }
 async function openWorkspace(page, role) {
   state.role = role; state.denied = false; state.gates = []
-  await page.goto(origin)
+  await page.goto(origin, { waitUntil: 'domcontentloaded', timeout: 30_000 })
   await page.getByRole('heading', { name: titles[role], exact: true }).waitFor()
   await page.getByRole('row').filter({ hasText: 'Synthetic patient B' }).getByRole('button', { name: 'Open', exact: true }).waitFor()
 }
@@ -92,7 +92,7 @@ try {
     } else if (path.startsWith('/consultation-summary/')) {
       const id = path.slice('/consultation-summary/encounter-'.length)
       body = { summary: { id: `summary-${id}`, status: 'draft', revision: 1, summaryText: `Synthetic summary ${id}`, stale: false }, canWrite: false }
-    } else if (path.startsWith('/activity/')) body = { events: [] }
+    } else if (path.startsWith('/activity/')) body = { events: [], generatedAt: time, page: 1, hasNext: false }
     else if (path === '/alerts') body = { alerts: [] }
     else if (path === '/alert-rules') body = { rules: [] }
     else { state.unexpected.push(path); status = 404; body = { error: 'unexpected_synthetic_route' } }

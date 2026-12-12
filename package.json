@@ -20,6 +20,7 @@
     "test:care-scope:browser": "node scripts/browser-care-scope-acceptance.mjs",
     "test:patient:publication:browser": "node scripts/browser-patient-publication-contract.mjs",
     "test:operations": "node --test functions/operations/test/*.test.js",
+    "test:operations:browser": "node scripts/browser-operations-acceptance.mjs",
     "demo:preflight": "node scripts/demo-readiness.mjs",
     "preview": "vite preview"
   },
