@@ -22,6 +22,8 @@
     "test:operations": "node --test functions/operations/test/*.test.js",
     "test:operations:browser": "node scripts/browser-operations-acceptance.mjs",
     "demo:preflight": "node scripts/demo-readiness.mjs",
+    "demo:package": "node scripts/demo-package.mjs",
+    "test:demo:browser": "node scripts/browser-demo-artifact.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

@@ -1,0 +1,13 @@
+{
+  "VITE_APPWRITE_ENDPOINT": "https://fra.cloud.appwrite.io/v1",
+  "VITE_APPWRITE_PROJECT_ID": "6b12ecac002e36749ae7",
+  "VITE_APPWRITE_DATABASE_ID": "dialecticmd",
+  "VITE_APPWRITE_SESSION_FUNCTION_ID": "dialecticmd-session",
+  "VITE_APPWRITE_STAFF_ADMIN_FUNCTION_ID": "dialecticmd-staff-admin",
+  "VITE_APPWRITE_RECEPTION_FUNCTION_ID": "dialecticmd-reception",
+  "VITE_APPWRITE_PATIENT_FUNCTION_ID": "dialecticmd-patient",
+  "VITE_APPWRITE_APPOINTMENTS_FUNCTION_ID": "dialecticmd-appointments",
+  "VITE_APPWRITE_INTAKE_FUNCTION_ID": "dialecticmd-intake",
+  "VITE_APPWRITE_AI_FUNCTION_ID": "dialecticmd-ai",
+  "VITE_APPWRITE_OPERATIONS_FUNCTION_ID": "dialecticmd-operations"
+}

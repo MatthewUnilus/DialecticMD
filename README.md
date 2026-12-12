@@ -14,6 +14,10 @@ Use `npm test` for all local Function and frontend helper tests (Node 24), `npm 
 
 The current local Slice 21 hardening includes doctor-reviewed consultation summaries and credential-free browser contracts. Run `npx playwright install chromium` once, then `npm run test:summary:browser`, `npm run test:care-scope:browser` and `npm run test:patient:publication:browser`; Linux hosts may need Chromium system dependencies installed through the approved package workflow. These suites use synthetic intercepted transport and dummy public settings, not hosted Appwrite or a real AI provider. Authenticated synthetic hosted acceptance also passed for the exact development fixture; [Slice 21 acceptance and recovery](docs/slice21-acceptance.md) records that evidence and limitations. This is not clinical approval or approval for production/real-patient use.
 
+## Synthetic release candidate
+
+`npm run demo:package` builds a frontend-only candidate in scratch from the checked-in public development identifiers, without loading local dotenv/credential files or exposing ambient `VITE_*` variables. It prints the upload directory and sibling hash manifest. `npm run test:demo:browser` exercises the compiled candidate with synthetic intercepted signed-out transport; it is not hosted acceptance. Run `npm run demo:preflight -- --artifact=<printed absolute site directory>` to verify it; the current gate exits 2 because Slice 23 has not merged. No command creates or activates a Site. Read [deployment, complete-journey acceptance and recovery](docs/demo-deployment.md) before any upload; do not upload the workspace or ordinary `dist`.
+
 ## Appwrite setup
 
 `src/lib/appwrite.ts` validates the public configuration. `src/main.tsx` mounts one `AppwriteProvider`, which supplies the Web SDK client and shared query cache, plus the selected Astryx theme. `src/App.tsx` uses `useAuth` for sign-in, patient sign-up and sign-out.
