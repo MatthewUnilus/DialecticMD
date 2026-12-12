@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { kinds, hash, data, equal, ruleKey, latestRules, validateRule, snapshot, canReceive, reconcile } from './alerts.js'
 import { syntheticRows } from './synthetic.js'
+import { createReports } from './reports.js'
 
 const response = (res, status, body) => res.json(body, status, { 'cache-control': 'no-store' })
 const now = () => new Date().toISOString()
@@ -46,8 +47,8 @@ export default async ({ req, res, error }) => {
   }
   if (!key || (!scheduled && !jwt)) return response(res, 401, { error: 'authentication_required' })
   if (!endpoint || !project || !database) return response(res, 503, { error: 'operations_configuration_unavailable' })
-  // Slice 23 is not authorized for this synthetic hosted acceptance deployment.
-  if (!['/', '/worker/tick', '/synthetic/tick', '/alerts', '/alert-rules'].includes(path)) return response(res, 404, { error: 'route_not_found' })
+  if (!['/', '/worker/tick', '/synthetic/tick', '/alerts', '/alert-rules', '/reports', '/security-audit'].includes(path)
+    && !/^\/activity\/[A-Za-z0-9._-]{1,36}$/.test(path)) return response(res, 404, { error: 'route_not_found' })
   const api = async (method, path, body, user = false) => {
     const r = await fetch(`${endpoint}${path}`, { method, headers: { 'X-Appwrite-Project': project,
       [user ? 'X-Appwrite-JWT' : 'X-Appwrite-Key']: user ? jwt : key, Accept: 'application/json',
@@ -64,7 +65,8 @@ export default async ({ req, res, error }) => {
   }
   const rawListRows = async (table, queries = []) => {
     const rows = [], bounded = queries.find(q => q.method === 'limit')
-    const limit = bounded ? Math.min(Number(bounded.values[0]), maxRows) : maxRows
+    // The final supported audit page needs one extra exhaustion sentinel.
+    const limit = bounded ? Math.min(Number(bounded.values[0]), table === 'audit_events' ? maxRows + 1 : maxRows) : maxRows
     const clean = queries.filter(q => q.method !== 'limit')
     while (rows.length < limit) {
       const pageSize = Math.min(100, limit - rows.length)
@@ -211,6 +213,15 @@ export default async ({ req, res, error }) => {
         })
       } catch (cause) { const saved = await replay(); if (saved) return saved; if (cause.status === 409) return response(res, 409, { error: 'alert_rule_stale' }); throw cause }
       return response(res, 201, { rule: ruleView({ ...payload, $id: id }), replayed: false })
+    }
+    if (req.method === 'GET') {
+      const reports = createReports({ staff, actorId, params, res, listRows, getRow, audit, now,
+        reauthorize: async () => {
+          const current = await api('GET', '/account', undefined, true)
+          return current.status !== false && current.$id === actorId ? staffAccess(actorId) : null
+        } })
+      const result = await reports(path)
+      if (result !== undefined) return result
     }
     return response(res, 404, { error: 'route_not_found' })
   } catch (cause) {

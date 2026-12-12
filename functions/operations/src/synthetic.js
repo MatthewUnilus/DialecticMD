@@ -1,6 +1,7 @@
 import { data, hash } from './alerts.js'
 
-const encounterTables = new Set(['encounters', 'tasks', 'followups', 'care_assignments', 'lab_results', 'orders', 'alerts'])
+const encounterTables = new Set(['encounters', 'tasks', 'followups', 'care_assignments', 'lab_results', 'orders', 'alerts',
+  'consultation_notes', 'consultation_summaries', 'handoffs', 'dispenses', 'observations', 'bed_assignments', 'discharges', 'patient_publications'])
 
 // Wrap every storage entry point, not only the current snapshot's callers.
 export function syntheticRows(store, { encounterIds, facilityId }) {

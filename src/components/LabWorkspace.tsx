@@ -10,6 +10,7 @@ import { HStack, VStack } from '@astryxdesign/core/Layout'
 import { appwriteConfig } from '../lib/appwrite'
 import { beginPendingCommand, getCommandErrorStatus, getPendingCommand, normalizeCommandError, rejectPendingCommand, resolvePendingCommand } from '../lib/pending-commands'
 import { ConsultationSummaryReader } from './ConsultationSummaryReader'
+import { EncounterActivity } from './OperationsWorkspace'
 
 type LabTask = {
   taskId: string
@@ -370,6 +371,7 @@ export function LabWorkspace() {
             {detail.clinicalContext && <Text color="secondary">Order context: {detail.clinicalContext}</Text>}
             <Text>Status: {detail.status}</Text>
             <ConsultationSummaryReader key={detail.encounterId} encounterId={detail.encounterId} signalId={signalId} />
+            <EncounterActivity functionId={appwriteConfig.operationsFunctionId} encounterId={detail.encounterId} />
             {detail.blockedReason && <Text>Clarification needed: {detail.blockedReason}</Text>}
             {detail.status === 'claimed' && (
               <VStack gap={3} hAlign="stretch">
